@@ -165,7 +165,9 @@ function AnatomyStageContent() {
 
               const glbUrl =
                 availableGlbSystems[sys.id] ??
-                (sys.modelSource.type === 'glb' ? sys.modelSource.glbUrl : undefined);
+                (sys.modelSource.type === 'glb'
+                  ? sys.modelSource.glbUrl ?? sys.glbPath
+                  : undefined);
 
               if (glbUrl) {
                 return (
@@ -186,9 +188,15 @@ function AnatomyStageContent() {
                         mode="system"
                         systemId={sys.id}
                         opacity={layer.opacity}
+                        targetSize={sys.modelSource.targetSize}
+                        anchorOffset={sys.modelSource.anchorOffset}
                         offset={sys.modelSource.offset}
                         scale={sys.modelSource.scale}
                       />
+                      {/* Keep spinal cord, plexuses, deep CNS structures & active region highlights synced with nervous.glb */}
+                      {sys.id === 'nervous' && (
+                        <NervousSystem opacity={layer.opacity} hasGlbBrain />
+                      )}
                     </Suspense>
                   </GLBErrorBoundary>
                 );

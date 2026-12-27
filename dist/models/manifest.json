@@ -1,4 +1,6 @@
 {
-  "_comment": "Drop compressed Z-Anatomy / BodyParts3D / NIH 3D .glb files into public/models/ and map system IDs below (e.g. \"nervous\": \"/models/nervous.glb\") to swap starter assemblies 1-for-1 with zero code changes.",
-  "models": {}
+  "_comment": "Drop compressed Z-Anatomy / BodyParts3D / NIH 3D .glb files into public/models/ and map system IDs below to swap starter assemblies 1-for-1 with zero code changes.",
+  "models": {
+    "nervous": "/models/nervous.glb"
+  }
 }

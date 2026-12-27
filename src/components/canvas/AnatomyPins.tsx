@@ -42,7 +42,7 @@ export function AnatomyPins() {
 
     return (
       <group name="ospe-active-pin">
-        <Html position={target.pinPosition} center distanceFactor={2.1} zIndexRange={[45, 30]}>
+        <Html position={target.pinPosition} center zIndexRange={[45, 30]}>
           <div
             className={`pointer-events-none flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-[11px] font-bold tracking-wide shadow-xl ${pinStyle}`}
           >
@@ -96,7 +96,6 @@ export function AnatomyPins() {
             key={item.id}
             position={item.pinPosition}
             center
-            distanceFactor={2.15}
             zIndexRange={isSelected || isHovered ? [40, 25] : [18, 0]}
           >
             <div className="pointer-events-auto relative flex items-center justify-center">
@@ -139,7 +138,6 @@ export function AnatomyPins() {
         <Html
           position={hoveredItem.pinPosition}
           center
-          distanceFactor={2.15}
           zIndexRange={[45, 25]}
           style={{ pointerEvents: 'none' }}
         >

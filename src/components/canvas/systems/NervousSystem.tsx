@@ -1,9 +1,17 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { useAnatoLabStore } from '../../../store/useAnatoLabStore';
 import { InteractiveStructure, buildTubeGeometry } from '../InteractiveStructure';
 
 interface NervousSystemProps {
   opacity: number;
+  /**
+   * When true, the high-detail `/models/nervous.glb` brain mesh renders the outer
+   * cerebral/cerebellar/brainstem surface; procedural lobes act only as subtle
+   * selection/OSPE highlight overlays while deep CNS structures (Corpus Callosum,
+   * Hippocampus, Lateral Ventricles), Spinal Cord, and Plexuses remain fully active.
+   */
+  hasGlbBrain?: boolean;
 }
 
 /**
@@ -107,7 +115,26 @@ function createLobeGeometry(
   return geo;
 }
 
-export function NervousSystem({ opacity }: NervousSystemProps) {
+export function NervousSystem({ opacity, hasGlbBrain = false }: NervousSystemProps) {
+  const selectedId = useAnatoLabStore((s) => s.selectedId);
+  const ospe = useAnatoLabStore((s) => s.ospe);
+  const mode = useAnatoLabStore((s) => s.mode);
+
+  const isRegionHighlighted = (regionId: string) => {
+    if (!hasGlbBrain) return true;
+    if (selectedId === regionId) return true;
+    if (mode === 'ospe' && ospe.phase === 'active') {
+      const fb = ospe.currentFeedback;
+      if (fb && (fb.targetId === regionId || fb.chosenId === regionId)) return true;
+      const cur = ospe.questions[ospe.currentIndex];
+      if (ospe.drillMode === 'pinned-sbaq' && cur?.structureId === regionId) return true;
+    }
+    return false;
+  };
+
+  const regionOpacity = (regionId: string) =>
+    !hasGlbBrain ? opacity : isRegionHighlighted(regionId) ? Math.min(opacity, 0.34) : 0;
+
   const corticalBump = useMemo(() => createCorticalBumpTexture(), []);
   const foliaBump = useMemo(() => createFoliaBumpTexture(), []);
 
@@ -219,12 +246,13 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
     return geos;
   }, []);
 
-  // Spinal cord along natural S-curve of vertebral canal (foramen magnum -> L1/L2 conus)
+  // Spinal cord along natural S-curve of vertebral canal (brainstem junction -> L1/L2 conus)
   const spinalCordGeo = useMemo(
     () =>
       buildTubeGeometry(
         [
-          [0, 0.615, -0.026],
+          [0, 0.672, -0.014],
+          [0, 0.625, -0.024],
           [0, 0.56, -0.036],
           [0, 0.48, -0.052],
           [0, 0.37, -0.064],
@@ -232,8 +260,8 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
           [0, 0.14, -0.048],
           [0, 0.095, -0.048],
         ],
-        0.009,
-        40,
+        0.0085,
+        44,
         12
       ),
     []
@@ -373,7 +401,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="frontal-lobe"
         baseColor="#EABBA4"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('frontal-lobe')}
         roughness={0.5}
         emissiveTint="#F59E0B"
         isCorticalShell
@@ -402,7 +430,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="parietal-lobe"
         baseColor="#E3AF97"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('parietal-lobe')}
         roughness={0.5}
         emissiveTint="#F59E0B"
         isCorticalShell
@@ -431,7 +459,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="temporal-lobe"
         baseColor="#DBA189"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('temporal-lobe')}
         roughness={0.52}
         emissiveTint="#F59E0B"
         isCorticalShell
@@ -468,7 +496,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="occipital-lobe"
         baseColor="#D59A84"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('occipital-lobe')}
         roughness={0.52}
         emissiveTint="#F59E0B"
         isCorticalShell
@@ -564,7 +592,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="cerebellum"
         baseColor="#CF907B"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('cerebellum')}
         roughness={0.56}
         emissiveTint="#F59E0B"
       >
@@ -602,7 +630,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="midbrain"
         baseColor="#F4E2C8"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('midbrain')}
         roughness={0.4}
         emissiveTint="#F59E0B"
       >
@@ -629,7 +657,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="pons"
         baseColor="#EFE0C6"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('pons')}
         roughness={0.4}
         emissiveTint="#F59E0B"
       >
@@ -645,7 +673,7 @@ export function NervousSystem({ opacity }: NervousSystemProps) {
       <InteractiveStructure
         id="medulla"
         baseColor="#EAD6B8"
-        systemOpacity={opacity}
+        systemOpacity={regionOpacity('medulla')}
         roughness={0.4}
         emissiveTint="#F59E0B"
       >

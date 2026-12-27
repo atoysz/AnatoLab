@@ -14,6 +14,10 @@ export interface SystemModelSource {
   type: 'procedural' | 'glb';
   glbUrl?: string;
   attribution?: string;
+  /** Target normalized maximum bounding dimension in world units */
+  targetSize?: number;
+  /** World-space anchor center after auto-centering & normalizing scale */
+  anchorOffset?: [number, number, number];
   scale?: [number, number, number];
   offset?: [number, number, number];
 }
@@ -45,14 +49,17 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
     id: 'nervous',
     name: 'Nervous / CNS',
     shortName: 'CNS',
-    description: 'Cerebral lobes, cerebellum, brainstem, limbic/CSF core, spinal cord & plexuses',
+    description: 'High-detail 3D brain, cerebellum, brainstem, limbic/CSF core, spinal cord & plexuses',
     color: '#F59E0B',
     glowColor: '#FBBF24',
     defaultVisible: true,
     defaultOpacity: 1,
     glbPath: '/models/nervous.glb',
     modelSource: {
-      type: 'procedural',
+      type: 'glb',
+      glbUrl: '/models/nervous.glb',
+      targetSize: 0.19,
+      anchorOffset: [0, 0.745, 0.0],
     },
   },
   {
