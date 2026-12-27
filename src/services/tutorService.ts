@@ -3,6 +3,11 @@ import {
   ANATOMY_MAP,
   type AnatomyStructure,
 } from '../data/anatomyCatalog';
+import {
+  formatSideLabel,
+  formatTa2Path,
+  type BrainManifestNode,
+} from '../data/brainManifest';
 import { BODY_SYSTEM_MAP, type BodySystemId } from '../data/systemsRegistry';
 
 export const GEMINI_KEY_STORAGE = 'anatolab_gemini_key';
@@ -21,6 +26,9 @@ export interface TutorResponse {
 export interface TutorRequestContext {
   prompt: string;
   focusedStructure: AnatomyStructure | null;
+  focusedBrainNode?: BrainManifestNode | null;
+  focusedSystemMeshLabel?: string | null;
+  focusedSystemMeshSystem?: string | null;
   activeSystemIds: BodySystemId[];
 }
 
@@ -102,9 +110,15 @@ export function clearTutorCache(): void {
   }
 }
 
-function buildCacheKey(structureId: string | null, prompt: string): string {
+function buildCacheKey(
+  structureId: string | null,
+  brainNodeId: number | null,
+  prompt: string
+): string {
   const normPrompt = prompt.trim().toLowerCase().replace(/\s+/g, ' ');
-  return `${structureId ?? 'general'}::${normPrompt}`;
+  const keyScope =
+    brainNodeId !== null ? `brain:${brainNodeId}` : structureId ?? 'general';
+  return `${keyScope}::${normPrompt}`;
 }
 
 // ==================== 3D Structure Chip Post-Processor ====================
@@ -150,9 +164,12 @@ const PHRASE_DICTIONARY: PhraseEntry[] = (() => {
     ['lateral ventricles', 'lateral-ventricles'],
     ['lateral ventricle', 'lateral-ventricles'],
     ['spinal cord', 'spinal-cord'],
+    ['conus medullaris', 'spinal-cord'],
     ['cauda equina', 'spinal-cord'],
     ['brachial plexus', 'brachial-plexus'],
-    ['sciatic nerve', 'brachial-plexus'],
+    ['sciatic nerve', 'sciatic-nerve'],
+    ['common fibular nerve', 'sciatic-nerve'],
+    ['lumbosacral plexus', 'sciatic-nerve'],
     ['cranium', 'cranium'],
     ['skull', 'cranium'],
     ['vertebral column', 'vertebral-column'],
@@ -171,20 +188,47 @@ const PHRASE_DICTIONARY: PhraseEntry[] = (() => {
     ['superior vena cava', 'vena-cava'],
     ['inferior vena cava', 'vena-cava'],
     ['vena cava', 'vena-cava'],
+    ['larynx', 'trachea-bronchi'],
     ['trachea', 'trachea-bronchi'],
+    ['carina', 'trachea-bronchi'],
     ['primary bronchi', 'trachea-bronchi'],
-    ['right lung', 'right-lung'],
-    ['left lung', 'left-lung'],
+    ['right main bronchus', 'trachea-bronchi'],
+    ['left main bronchus', 'trachea-bronchi'],
+    ['right middle lobe', 'right-lung-middle'],
+    ['right inferior lobe', 'right-lung-inferior'],
+    ['right lower lobe', 'right-lung-inferior'],
+    ['right superior lobe', 'right-lung-superior'],
+    ['right lung', 'right-lung-superior'],
+    ['left inferior lobe', 'left-lung-inferior'],
+    ['left lower lobe', 'left-lung-inferior'],
+    ['left superior lobe', 'left-lung-superior'],
+    ['lingula', 'left-lung-superior'],
+    ['left lung', 'left-lung-superior'],
     ['diaphragm', 'diaphragm'],
+    ['oesophagus', 'oesophagus'],
+    ['esophagus', 'oesophagus'],
     ['liver', 'liver'],
-    ['gallbladder', 'liver'],
+    ['gallbladder', 'gallbladder-biliary'],
+    ['common bile duct', 'gallbladder-biliary'],
     ['stomach', 'stomach'],
-    ['small intestine', 'intestines'],
-    ['large intestine', 'intestines'],
+    ['pancreas', 'pancreas-duodenum'],
+    ['duodenum', 'pancreas-duodenum'],
+    ['spleen', 'spleen'],
+    ['small intestine', 'small-intestine'],
+    ['jejunum', 'small-intestine'],
+    ['ileum', 'small-intestine'],
+    ['large intestine', 'large-intestine'],
+    ['caecum', 'large-intestine'],
+    ['cecum', 'large-intestine'],
+    ['appendix', 'large-intestine'],
+    ['colon', 'large-intestine'],
+    ['rectum', 'large-intestine'],
     ['right kidney', 'right-kidney'],
     ['left kidney', 'left-kidney'],
-    ['urinary bladder', 'ureters-bladder'],
-    ['ureters', 'ureters-bladder'],
+    ['ureters', 'ureters'],
+    ['ureter', 'ureters'],
+    ['urinary bladder', 'urinary-bladder'],
+    ['bladder', 'urinary-bladder'],
   ];
 
   for (const [phrase, id] of aliases) {
@@ -336,7 +380,15 @@ function buildOfflineSbaq(structure: AnatomyStructure): { body: string; hiddenAn
 function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
   const promptLower = ctx.prompt.trim().toLowerCase();
   const promptTarget = findStructureMentionedInPrompt(ctx.prompt);
-  const structure = promptTarget ?? ctx.focusedStructure ?? ANATOMY_MAP['hippocampus'];
+  const structure = promptTarget ?? ctx.focusedStructure ?? ANATOMY_MAP['heart'];
+  const brainNode = !promptTarget ? ctx.focusedBrainNode ?? null : null;
+
+  const brainHeader = brainNode
+    ? `${brainNode.label} (${formatSideLabel(brainNode.side)} · ${brainNode.region})`
+    : !promptTarget && ctx.focusedSystemMeshLabel
+      ? `${ctx.focusedSystemMeshLabel}${ctx.focusedSystemMeshSystem ? ` (${ctx.focusedSystemMeshSystem})` : ''}`
+      : null;
+  const ta2Breadcrumb = brainNode ? formatTa2Path(brainNode.ta2).join(' › ') : null;
 
   const relatedTags = structure.relatedIds
     .slice(0, 4)
@@ -347,11 +399,14 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
   // 1. SBAQ Quiz mode
   if (/\b(quiz|sbaq|mcq|test me|question)\b/.test(promptLower)) {
     const { body, hiddenAnswer } = buildOfflineSbaq(structure);
+    const prefixedBody = brainHeader
+      ? `Focused Landmark: ${brainHeader}\n\n${body}`
+      : body;
     return {
-      body,
+      body: prefixedBody,
       hiddenAnswer,
       source: 'offline',
-      mentionedIds: extractMentionedStructureIds(`${body}\n${hiddenAnswer}`),
+      mentionedIds: extractMentionedStructureIds(`${prefixedBody}\n${hiddenAnswer}`),
     };
   }
 
@@ -361,7 +416,11 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
       .map((l) => `• ${l.title}: ${l.presentation}`)
       .join('\n');
 
-    const body = `Blood Supply of [[${structure.id}]]:\n${structure.bloodSupply}\n\nInnervation:\n${structure.innervation}\n\nClassic Clinical Lesions:\n${lesionsList}${
+    const heading = brainHeader
+      ? `${brainHeader}\nTA2 Path: ${ta2Breadcrumb || brainNode?.region}\n\nRegional Vascular & Clinical Profile ([[${structure.id}]]):`
+      : `Blood Supply of [[${structure.id}]]:`;
+
+    const body = `${heading}\n${structure.bloodSupply}\n\nInnervation:\n${structure.innervation}\n\nClassic Clinical Lesions:\n${lesionsList}${
       relatedTags ? `\n\nExplore adjacent 3D structures: ${relatedTags}` : ''
     }`;
 
@@ -376,10 +435,14 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
   if (/\b(relation|adjacent|neighbor|neighbour|3d|show|where|position|border)\b/.test(promptLower)) {
     const relationsBlock = structure.keyRelations.map((r) => `• ${r}`).join('\n');
     const deepHint = structure.isDeepStructure
-      ? `\n\nTip: Clicking deep CNS chips like [[${structure.id}]] automatically enables X-Ray translucency so you can inspect it inside the cerebral cortex.`
+      ? `\n\nTip: Clicking deep structures like [[${structure.id}]] automatically enables X-Ray translucency so you can inspect them clearly inside surrounding layers.`
       : '';
 
-    const body = `Spatial Relations of [[${structure.id}]] (${structure.region}):\n${relationsBlock}\n\nClick any related structure chip to fly the 3D camera directly to it: ${relatedTags || `[[${structure.id}]]`}.${deepHint}`;
+    const ta2Section = brainHeader
+      ? `${brainHeader}\nTA2 Hierarchy: ${ta2Breadcrumb}\n\n`
+      : '';
+
+    const body = `${ta2Section}Spatial Relations of [[${structure.id}]] (${structure.region}):\n${relationsBlock}\n\nClick any related structure chip to fly the 3D camera directly to it: ${relatedTags || `[[${structure.id}]]`}.${deepHint}`;
 
     return {
       body,
@@ -390,7 +453,7 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
 
   // 4. High-yield exam pearl
   if (/\b(pearl|high-yield|exam|mnemonic|viva|ospe)\b/.test(promptLower)) {
-    const body = `High-Yield MBBS Pearl — [[${structure.id}]]:\n${structure.examPearl}\n\nCore Function:\n${structure.function}${
+    const body = `${brainHeader ? `${brainHeader}\n` : ''}High-Yield MBBS Pearl — [[${structure.id}]]:\n${structure.examPearl}\n\nCore Function:\n${structure.function}${
       relatedTags ? `\n\nCompare in 3D with: ${relatedTags}` : ''
     }`;
 
@@ -403,7 +466,11 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
 
   // 5. General intelligent MBBS overview for any free-text question
   const firstLesion = structure.clinicalLesions[0];
-  const body = `[[${structure.id}]] (${structure.latinName} · ${BODY_SYSTEM_MAP[structure.system].name}):\n${structure.summary}\n\nFunction: ${structure.function}\n\nBlood Supply: ${structure.bloodSupply}${
+  const body = `${
+    brainHeader
+      ? `${brainHeader}\nTA2 Path: ${ta2Breadcrumb}\nCategory: ${brainNode?.category} · Source: ${brainNode?.source}\n\nParent MBBS Region — `
+      : ''
+  }[[${structure.id}]] (${structure.latinName} · ${BODY_SYSTEM_MAP[structure.system].name}):\n${structure.summary}\n\nFunction: ${structure.function}\n\nBlood Supply: ${structure.bloodSupply}${
     firstLesion ? `\n\nKey Clinical Correlation (${firstLesion.title}): ${firstLesion.presentation}` : ''
   }\n\nMBBS Pearl: ${structure.examPearl}${
     relatedTags ? `\n\nInspect related structures in 3D: ${relatedTags}` : ''
@@ -448,10 +515,40 @@ function buildGeminiPromptPayload(ctx: TutorRequestContext) {
       )
     : 'No single structure selected yet. Active body systems are listed below.';
 
+  const brainNodeContext = ctx.focusedBrainNode
+    ? JSON.stringify(
+        {
+          bx_label: ctx.focusedBrainNode.label,
+          bx_side: formatSideLabel(ctx.focusedBrainNode.side),
+          bx_category: ctx.focusedBrainNode.category,
+          bx_region: ctx.focusedBrainNode.region,
+          ta2_path: formatTa2Path(ctx.focusedBrainNode.ta2),
+          source: ctx.focusedBrainNode.source,
+        },
+        null,
+        2
+      )
+    : ctx.focusedSystemMeshLabel
+      ? JSON.stringify(
+          {
+            structure_label: ctx.focusedSystemMeshLabel,
+            body_system: ctx.focusedSystemMeshSystem ?? 'Human Anatomy',
+            source: 'Z-Anatomy Full-Body GLB',
+          },
+          null,
+          2
+        )
+      : null;
+
   const isQuiz = /\b(quiz|sbaq|mcq|hide answer)\b/i.test(ctx.prompt);
 
   const systemInstruction = `You are AnatoLab AI Tutor (Astra-style MBBS 3D Anatomy Tutor for MedChamp medical students).
 Educational revision only. Be concise, crisp, exam-focused, and anatomically precise (plain text with short bullet points, no markdown headings or heavy formatting).
+${
+  brainNodeContext
+    ? `\nSPECIFIC Z-ANATOMY MESH SELECTED:\nFocus your explanation specifically on this exact sulcus, gyrus, tract, nucleus, vessel, or cranial nerve:\n${brainNodeContext}\n`
+    : ''
+}
 
 3D SYNC RULE:
 Whenever you mention any structure present in the 3D atlas catalog below, reference it using double brackets with its exact ID like [[hippocampus]] or [[frontal-lobe]] so the UI renders a clickable 3D camera chip.
@@ -493,6 +590,7 @@ ${structureContext}`;
 export async function askAnatomyTutor(ctx: TutorRequestContext): Promise<TutorResponse> {
   const apiKey = getEffectiveGeminiKey();
   const structureId = ctx.focusedStructure?.id ?? null;
+  const brainNodeId = ctx.focusedBrainNode?.id ?? null;
 
   // 1. Offline Study Fallback if no API key is configured
   if (!apiKey) {
@@ -500,7 +598,7 @@ export async function askAnatomyTutor(ctx: TutorRequestContext): Promise<TutorRe
   }
 
   // 2. Check localStorage cache first to save Gemini quota
-  const cacheKey = buildCacheKey(structureId, ctx.prompt);
+  const cacheKey = buildCacheKey(structureId, brainNodeId, ctx.prompt);
   const cache = readCache();
   const cached = cache[cacheKey];
   if (cached) {

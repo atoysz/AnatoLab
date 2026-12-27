@@ -13,19 +13,25 @@ import {
   Layers,
   Link2,
   MapPin,
+  Route,
   Sparkles,
   X,
   Zap,
 } from 'lucide-react';
-import { ANATOMY_CATALOG, ANATOMY_MAP } from '../../data/anatomyCatalog';
+import { ANATOMY_MAP } from '../../data/anatomyCatalog';
+import { formatSideLabel, formatTa2Path } from '../../data/brainManifest';
 import { BODY_SYSTEM_MAP } from '../../data/systemsRegistry';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { AnatomyTutor } from './AnatomyTutor';
+import { GuidedTours } from './GuidedTours';
 
 type InspectorTab = 'all' | 'overview' | 'supply' | 'lesions' | 'pearl';
 
 export function ClinicalInspector() {
   const selectedId = useAnatoLabStore((s) => s.selectedId);
+  const selectedBrainNodeId = useAnatoLabStore((s) => s.selectedBrainNodeId);
+  const selectedSystemMesh = useAnatoLabStore((s) => s.selectedSystemMesh);
+  const brainManifest = useAnatoLabStore((s) => s.brainManifest);
   const isolatedId = useAnatoLabStore((s) => s.isolatedId);
   const unmappedSelection = useAnatoLabStore((s) => s.unmappedSelection);
   const localModel = useAnatoLabStore((s) => s.localModel);
@@ -42,6 +48,11 @@ export function ClinicalInspector() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const structure = selectedId ? ANATOMY_MAP[selectedId] : null;
+  const selectedBrainNode =
+    selectedBrainNodeId !== null
+      ? brainManifest.find((n) => n.id === selectedBrainNodeId) ?? null
+      : null;
+  const brainTa2Path = selectedBrainNode ? formatTa2Path(selectedBrainNode.ta2) : [];
   const sys = structure ? BODY_SYSTEM_MAP[structure.system] : null;
   const isIsolated = Boolean(selectedId && isolatedId === selectedId);
   const isCopied = Boolean(structure && copiedId === structure.id);
@@ -85,12 +96,26 @@ export function ClinicalInspector() {
         >
           <BookOpen className="h-4 w-4 text-[#4F86E8]" />
           <span className="max-w-[125px] truncate">
-            {structure
-              ? structure.name
-              : unmappedSelection
-                ? unmappedSelection.displayName
-                : 'Inspector'}
+            {selectedBrainNode
+              ? selectedBrainNode.label
+              : selectedSystemMesh
+                ? selectedSystemMesh.label
+                : structure
+                  ? structure.name
+                  : unmappedSelection
+                    ? unmappedSelection.displayName
+                    : 'Inspector'}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setRightPanelTab('tour')}
+          className="anatolab-glass pointer-events-auto hidden items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:inline-flex dark:text-slate-100"
+          aria-label="Open Guided 3D Tours"
+        >
+          <Route className="h-4 w-4 text-[#4F86E8]" />
+          <span>3D Tour</span>
         </button>
 
         <button
@@ -117,11 +142,15 @@ export function ClinicalInspector() {
   const showLesions = activeTab === 'all' || activeTab === 'lesions';
   const showPearl = activeTab === 'all' || activeTab === 'pearl';
 
-  const focusedShortName = structure
-    ? structure.name.replace(/\s*\(.*?\)\s*/g, '').trim()
-    : unmappedSelection
-      ? unmappedSelection.displayName
-      : null;
+  const focusedShortName = selectedBrainNode
+    ? `${selectedBrainNode.label} (${formatSideLabel(selectedBrainNode.side)})`
+    : selectedSystemMesh
+      ? selectedSystemMesh.label
+      : structure
+        ? structure.name.replace(/\s*\(.*?\)\s*/g, '').trim()
+        : unmappedSelection
+          ? unmappedSelection.displayName
+          : null;
 
   return (
     <aside
@@ -140,21 +169,36 @@ export function ClinicalInspector() {
             <div
               role="tablist"
               aria-label="Right Panel Mode"
-              className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-slate-100/85 p-1 dark:bg-[#0B172B]/85"
+              className="grid flex-1 grid-cols-3 gap-1 rounded-xl bg-slate-100/85 p-1 dark:bg-[#0B172B]/85"
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={rightPanelTab === 'inspector'}
                 onClick={() => setRightPanelTab('inspector')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                   rightPanelTab === 'inspector'
                     ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
                 }`}
               >
                 <BookOpen className="h-3.5 w-3.5" />
-                <span>Clinical Inspector</span>
+                <span>Inspector</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightPanelTab === 'tour'}
+                onClick={() => setRightPanelTab('tour')}
+                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
+                  rightPanelTab === 'tour'
+                    ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                }`}
+              >
+                <Route className="h-3.5 w-3.5" />
+                <span>3D Tour</span>
               </button>
 
               <button
@@ -162,7 +206,7 @@ export function ClinicalInspector() {
                 role="tab"
                 aria-selected={rightPanelTab === 'tutor'}
                 onClick={() => setRightPanelTab('tutor')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition ${
                   rightPanelTab === 'tutor'
                     ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -198,7 +242,7 @@ export function ClinicalInspector() {
               </span>
             </div>
 
-            {structure && rightPanelTab === 'inspector' && (
+            {(structure || selectedBrainNode) && rightPanelTab === 'inspector' && (
               <button
                 type="button"
                 onClick={() => setRightPanelTab('tutor')}
@@ -211,12 +255,87 @@ export function ClinicalInspector() {
           </div>
         </div>
 
-        {/* PANEL TAB B: Astra-Style AI Anatomy Tutor */}
+        {/* PANEL TAB C: AI Tutor | PANEL TAB B: Guided 3D Tours | PANEL TAB A: Clinical Inspector */}
         {rightPanelTab === 'tutor' ? (
           <AnatomyTutor />
+        ) : rightPanelTab === 'tour' ? (
+          <GuidedTours />
         ) : (
           /* PANEL TAB A: Clinical Inspector */
           <>
+            {/* Full-Body Z-Anatomy System Mesh Header (e.g. Right Humerus, Left Biceps Brachii) */}
+            {selectedSystemMesh && (
+              <div className="space-y-1.5 border-b border-slate-200/70 bg-[#4F86E8]/[0.04] px-4 py-3 dark:border-blue-300/12 dark:bg-[#112444]/60">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: BODY_SYSTEM_MAP[selectedSystemMesh.systemId].color }}
+                    />
+                    {BODY_SYSTEM_MAP[selectedSystemMesh.systemId].name}
+                  </span>
+                  <span className="rounded-full bg-[#4F86E8]/14 px-2 py-0.5 text-[10px] font-bold text-[#3B73D9] dark:text-blue-200">
+                    Z-Anatomy Mesh
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-display truncate text-base font-bold text-slate-900 dark:text-white">
+                    {selectedSystemMesh.label}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('tutor')}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#4F86E8] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#3B73D9]"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Ask AI
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Z-Anatomy TA2 Brain Mesh Header Card (when any of the 437 brain meshes is clicked/searched) */}
+            {selectedBrainNode && (
+              <div className="space-y-2 border-b border-slate-200/70 bg-[#4F86E8]/[0.04] px-4 py-3 dark:border-blue-300/12 dark:bg-[#112444]/60">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200">
+                    Z-Anatomy TA2
+                  </span>
+                  <span className="rounded-full bg-[#4F86E8]/15 px-2 py-0.5 text-[10px] font-bold text-[#3B73D9] dark:text-blue-200">
+                    {formatSideLabel(selectedBrainNode.side)}
+                  </span>
+                  <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                    {selectedBrainNode.region}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    {selectedBrainNode.label}
+                  </h2>
+                  {brainTa2Path.length > 0 && (
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                      {brainTa2Path.join(' › ')}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                    Source: {selectedBrainNode.source}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('tutor')}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#4F86E8] px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-[#3B73D9]"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    Ask AI Tutor
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Structure Title + Actions + Section Tabs */}
             {structure && sys ? (
               <div className="space-y-2.5 border-b border-slate-200/70 px-4 py-3 dark:border-blue-300/12">
@@ -498,6 +617,80 @@ export function ClinicalInspector() {
                     </section>
                   )}
                 </div>
+              ) : selectedBrainNode ? (
+                <div className="space-y-3 py-1">
+                  <div className="rounded-xl border border-slate-200/80 bg-white/75 p-3.5 dark:border-blue-300/15 dark:bg-[#0C1A31]/75">
+                    <div className="text-[11px] font-bold tracking-wide text-slate-700 uppercase dark:text-slate-200">
+                      TA2 Anatomical Classification
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {brainTa2Path.map((crumb, idx) => (
+                        <span
+                          key={idx}
+                          className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200"
+                        >
+                          {crumb}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-[#4F86E8]/25 bg-[#4F86E8]/[0.07] p-3.5 dark:bg-[#4F86E8]/[0.12]">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Need blood supply, lesions, or an SBAQ for {selectedBrainNode.label}?
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      Switch to the AI Tutor tab — this structure&apos;s exact TA2 path, side, and
+                      region are already loaded as context.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRightPanelTab('tutor')}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#4F86E8] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3B73D9]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Open AI Tutor
+                    </button>
+                  </div>
+                </div>
+              ) : selectedSystemMesh ? (
+                <div className="space-y-3 py-1">
+                  <div className="rounded-xl border border-slate-200/80 bg-white/75 p-3.5 dark:border-blue-300/15 dark:bg-[#0C1A31]/75">
+                    <div className="text-[11px] font-bold tracking-wide text-slate-700 uppercase dark:text-slate-200">
+                      Z-Anatomy Structure Details
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+                      System:{' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {BODY_SYSTEM_MAP[selectedSystemMesh.systemId].name}
+                      </strong>{' '}
+                      · Side:{' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {formatSideLabel(selectedSystemMesh.side)}
+                      </strong>
+                    </p>
+                    <p className="mt-1 font-mono text-[10px] text-slate-400">
+                      Mesh ID: {selectedSystemMesh.rawName}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-[#4F86E8]/25 bg-[#4F86E8]/[0.07] p-3.5 dark:bg-[#4F86E8]/[0.12]">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Ask AI Tutor about {selectedSystemMesh.label}
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      Get origin, insertion, blood supply, innervation, clinical lesions, or a
+                      custom MBBS SBAQ directly in the AI Tutor tab.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setRightPanelTab('tutor')}
+                      className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl bg-[#4F86E8] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3B73D9]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Open AI Tutor
+                    </button>
+                  </div>
+                </div>
               ) : unmappedSelection ? (
                 <div className="space-y-3.5">
                   <div className="rounded-xl border border-[#4F86E8]/25 bg-[#4F86E8]/[0.07] p-3.5 dark:bg-[#4F86E8]/[0.12]">
@@ -548,11 +741,22 @@ export function ClinicalInspector() {
 
                   <div>
                     <div className="mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                      Quick Inspect — High-Yield CNS
+                      Quick Inspect — All 7 Body Systems
                     </div>
                     <div className="space-y-1.5">
-                      {ANATOMY_CATALOG.filter((item) => item.system === 'nervous')
-                        .slice(0, 7)
+                      {(
+                        [
+                          'cranium',
+                          'pectoralis-major',
+                          'heart',
+                          'right-lung',
+                          'liver',
+                          'right-kidney',
+                          'frontal-lobe',
+                        ] as const
+                      )
+                        .map((id) => ANATOMY_MAP[id])
+                        .filter((item): item is NonNullable<typeof item> => Boolean(item))
                         .map((item) => (
                           <button
                             key={item.id}
@@ -560,7 +764,13 @@ export function ClinicalInspector() {
                             onClick={() => selectStructure(item.id)}
                             className="flex w-full items-center justify-between rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-left text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/45 hover:text-[#4F86E8] dark:border-blue-300/12 dark:bg-[#0D1C35]/70 dark:text-slate-200"
                           >
-                            <span className="truncate">{item.name}</span>
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className="h-2 w-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: BODY_SYSTEM_MAP[item.system].color }}
+                              />
+                              <span className="truncate">{item.name}</span>
+                            </div>
                             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                           </button>
                         ))}

@@ -11,6 +11,7 @@ export function BodyMannequin() {
   const showMannequin = useAnatoLabStore((s) => s.showMannequin);
   const mannequinOpacity = useAnatoLabStore((s) => s.mannequinOpacity);
   const isolatedId = useAnatoLabStore((s) => s.isolatedId);
+  const fadeOthersMode = useAnatoLabStore((s) => s.fadeOthersMode);
   const xrayMode = useAnatoLabStore((s) => s.xrayMode);
   const slicerMode = useAnatoLabStore((s) => s.slicerMode);
   const theme = useAnatoLabStore((s) => s.theme);
@@ -53,7 +54,7 @@ export function BodyMannequin() {
 
   if (!showMannequin || mannequinOpacity <= 0.01) return null;
 
-  const baseMax = isolatedId
+  const baseMax = isolatedId || fadeOthersMode
     ? 0.055
     : xrayMode
       ? 0.08

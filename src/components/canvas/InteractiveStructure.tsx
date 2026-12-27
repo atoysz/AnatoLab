@@ -31,6 +31,11 @@ interface InteractiveStructureProps {
   roughness?: number;
   metalness?: number;
   emissiveTint?: string;
+  /** Subtle ambient emissive color when idle (e.g., golden spinal cord glow) */
+  idleEmissive?: string;
+  idleEmissiveIntensity?: number;
+  /** Render DoubleSide at all times so cutaway slices & sculpted interiors render cleanly */
+  doubleSided?: boolean;
   /** If true, this outer cortical layer softly fades when a deep CNS structure is selected */
   isCorticalShell?: boolean;
   children: (props: StructureRenderProps) => ReactNode;
@@ -49,18 +54,26 @@ export function InteractiveStructure({
   roughness = 0.45,
   metalness = 0.04,
   emissiveTint = '#4F86E8',
+  idleEmissive = '#000000',
+  idleEmissiveIntensity = 0,
+  doubleSided = false,
   isCorticalShell = false,
   children,
 }: InteractiveStructureProps) {
   const mode = useAnatoLabStore((s) => s.mode);
   const ospe = useAnatoLabStore((s) => s.ospe);
   const selectedId = useAnatoLabStore((s) => s.selectedId);
+  const selectedBrainNodeId = useAnatoLabStore((s) => s.selectedBrainNodeId);
+  const selectedSystemMesh = useAnatoLabStore((s) => s.selectedSystemMesh);
   const hoveredId = useAnatoLabStore((s) => s.hoveredId);
   const isolatedId = useAnatoLabStore((s) => s.isolatedId);
+  const fadeOthersMode = useAnatoLabStore((s) => s.fadeOthersMode);
+  const hiddenMeshKeys = useAnatoLabStore((s) => s.hiddenMeshKeys);
   const xrayMode = useAnatoLabStore((s) => s.xrayMode);
   const slicerMode = useAnatoLabStore((s) => s.slicerMode);
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
   const submitOspeFindClick = useAnatoLabStore((s) => s.submitOspeFindClick);
+  const openPendingPinDrop = useAnatoLabStore((s) => s.openPendingPinDrop);
   const setHoveredId = useAnatoLabStore((s) => s.setHoveredId);
 
   const isOspeActive = mode === 'ospe' && ospe.phase === 'active';
@@ -81,6 +94,11 @@ export function InteractiveStructure({
   const isSelected = !isOspeActive && selectedId === id;
   const isHovered = hoveredId === id;
   const isIsolatedOther = !isOspeActive && isolatedId !== null && isolatedId !== id;
+  const isHiddenByDissection = !isOspeActive && hiddenMeshKeys.includes(`catalog:${id}`);
+  const hasAnyFadeTarget =
+    !isOspeActive &&
+    fadeOthersMode &&
+    Boolean(selectedId || selectedBrainNodeId !== null || selectedSystemMesh);
   const isSlicing = slicerMode !== 'off';
 
   const activeDeepId = isOspeActive
@@ -93,8 +111,12 @@ export function InteractiveStructure({
   );
 
   const effectiveOpacity = useMemo(() => {
-    if (isIsolatedOther) return 0;
+    if (isIsolatedOther || isHiddenByDissection) return 0;
     if (systemOpacity <= 0.01) return 0;
+
+    if (hasAnyFadeTarget) {
+      return isSelected ? 1 : 0.15;
+    }
 
     let op = systemOpacity;
     if (xrayMode && !isSelected && !isOspeCorrectGlow && !isOspePinnedTarget) {
@@ -115,6 +137,8 @@ export function InteractiveStructure({
     return op;
   }, [
     isIsolatedOther,
+    isHiddenByDissection,
+    hasAnyFadeTarget,
     systemOpacity,
     xrayMode,
     isCorticalShell,
@@ -132,8 +156,8 @@ export function InteractiveStructure({
 
   const isTransparent = effectiveOpacity < 0.99;
 
-  let emissive = '#000000';
-  let emissiveIntensity = 0;
+  let emissive = idleEmissive;
+  let emissiveIntensity = idleEmissiveIntensity;
 
   if (isOspeCorrectGlow) {
     emissive = '#10B981';
@@ -146,10 +170,10 @@ export function InteractiveStructure({
     emissiveIntensity = 0.48;
   } else if (isSelected) {
     emissive = emissiveTint;
-    emissiveIntensity = 0.4;
+    emissiveIntensity = Math.max(0.42, idleEmissiveIntensity + 0.28);
   } else if (isHovered) {
     emissive = '#60A5FA';
-    emissiveIntensity = 0.3;
+    emissiveIntensity = Math.max(0.32, idleEmissiveIntensity + 0.2);
   }
 
   const materialProps = {
@@ -163,14 +187,16 @@ export function InteractiveStructure({
     metalness,
     clippingPlanes: isSlicing ? ACTIVE_CLIP_PLANES : EMPTY_CLIP_PLANES,
     clipShadows: isSlicing,
-    side: (isSlicing ? THREE.DoubleSide : THREE.FrontSide) as THREE.Side,
+    side: (isSlicing || doubleSided ? THREE.DoubleSide : THREE.FrontSide) as THREE.Side,
   };
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     setHoveredId(id);
     if (typeof document !== 'undefined') {
-      document.body.style.cursor = 'pointer';
+      document.body.style.cursor = useAnatoLabStore.getState().dropPinMode
+        ? 'crosshair'
+        : 'pointer';
     }
   };
 
@@ -187,6 +213,13 @@ export function InteractiveStructure({
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     const state = useAnatoLabStore.getState();
+    if (state.dropPinMode) {
+      openPendingPinDrop(
+        [e.point.x, e.point.y, e.point.z],
+        ANATOMY_MAP[id]?.name ?? id
+      );
+      return;
+    }
     if (state.mode === 'ospe' && state.ospe.phase === 'active') {
       if (state.ospe.drillMode === 'find-3d') {
         submitOspeFindClick(id);

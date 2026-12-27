@@ -1,11 +1,11 @@
 export type BodySystemId =
-  | 'nervous'
   | 'skeletal'
   | 'muscular'
   | 'cardiovascular'
   | 'respiratory'
   | 'digestive'
-  | 'urinary';
+  | 'urinary'
+  | 'nervous';
 
 export type ViewPresetId = 'full-body' | 'head-brain' | 'thorax' | 'abdomen';
 
@@ -31,7 +31,7 @@ export interface SystemDefinition {
   glowColor: string;
   defaultVisible: boolean;
   defaultOpacity: number;
-  /** Optional pluggable .glb asset path in public/models/ (e.g. /models/nervous.glb) */
+  /** Optional pluggable .glb asset path in public/models/ (e.g. /models/skeletal.glb) */
   glbPath?: string;
   modelSource: SystemModelSource;
 }
@@ -44,24 +44,10 @@ export interface CameraPreset {
   target: [number, number, number];
 }
 
+/**
+ * Standard anatomical order with equal visual priority across all 7 body systems.
+ */
 export const BODY_SYSTEMS: SystemDefinition[] = [
-  {
-    id: 'nervous',
-    name: 'Nervous / CNS',
-    shortName: 'CNS',
-    description: 'High-detail 3D brain, cerebellum, brainstem, limbic/CSF core, spinal cord & plexuses',
-    color: '#F59E0B',
-    glowColor: '#FBBF24',
-    defaultVisible: true,
-    defaultOpacity: 1,
-    glbPath: '/models/nervous.glb',
-    modelSource: {
-      type: 'glb',
-      glbUrl: '/models/nervous.glb',
-      targetSize: 0.19,
-      anchorOffset: [0, 0.745, 0.0],
-    },
-  },
   {
     id: 'skeletal',
     name: 'Skeletal',
@@ -69,8 +55,8 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
     description: 'Cranium, vertebral column, thoracic cage, pelvis & appendicular bones',
     color: '#E5DFD3',
     glowColor: '#F5EFE4',
-    defaultVisible: false,
-    defaultOpacity: 1,
+    defaultVisible: true,
+    defaultOpacity: 0.78,
     glbPath: '/models/skeletal.glb',
     modelSource: {
       type: 'procedural',
@@ -93,11 +79,11 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
   {
     id: 'cardiovascular',
     name: 'Cardiovascular',
-    shortName: 'Cardio',
+    shortName: 'CVS',
     description: 'Four-chambered heart, thoracic/abdominal aorta & caval venous return',
     color: '#DC2626',
     glowColor: '#F87171',
-    defaultVisible: false,
+    defaultVisible: true,
     defaultOpacity: 1,
     glbPath: '/models/cardiovascular.glb',
     modelSource: {
@@ -108,11 +94,11 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
     id: 'respiratory',
     name: 'Respiratory',
     shortName: 'Resp',
-    description: 'Trachea, primary bronchi, right & left lungs, and thoracic diaphragm',
+    description: 'Larynx, trachea, bronchi, 5 distinct pulmonary lobes & diaphragm',
     color: '#EC8FA3',
     glowColor: '#F7B2C2',
-    defaultVisible: false,
-    defaultOpacity: 0.92,
+    defaultVisible: true,
+    defaultOpacity: 0.85,
     glbPath: '/models/respiratory.glb',
     modelSource: {
       type: 'procedural',
@@ -121,12 +107,12 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
   {
     id: 'digestive',
     name: 'Digestive',
-    shortName: 'GI',
-    description: 'Liver, gallbladder, stomach, and small & large intestinal tract',
+    shortName: 'GIT',
+    description: 'Oesophagus, liver, gallbladder, stomach, pancreas, spleen & intestines',
     color: '#B4653F',
     glowColor: '#D9855C',
-    defaultVisible: false,
-    defaultOpacity: 1,
+    defaultVisible: true,
+    defaultOpacity: 0.95,
     glbPath: '/models/digestive.glb',
     modelSource: {
       type: 'procedural',
@@ -135,15 +121,31 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
   {
     id: 'urinary',
     name: 'Urinary',
-    shortName: 'Renal',
-    description: 'Retroperitoneal kidneys, ureters & pelvic urinary bladder',
+    shortName: 'URS',
+    description: 'Retroperitoneal kidneys, adrenals, bilateral ureters & urinary bladder',
     color: '#93513D',
     glowColor: '#C2745D',
-    defaultVisible: false,
-    defaultOpacity: 1,
+    defaultVisible: true,
+    defaultOpacity: 0.95,
     glbPath: '/models/urinary.glb',
     modelSource: {
       type: 'procedural',
+    },
+  },
+  {
+    id: 'nervous',
+    name: 'Nervous',
+    shortName: 'Nervous',
+    description: 'Brain, cranial nerves (I–XII), spinal cord, cauda equina & nerve plexuses',
+    color: '#F59E0B',
+    glowColor: '#FBBF24',
+    defaultVisible: true,
+    defaultOpacity: 0.95,
+    glbPath: '/models/brain.glb',
+    modelSource: {
+      type: 'glb',
+      glbUrl: '/models/brain.glb',
+      attribution: 'Z-Anatomy / BodyParts3D (DBCLS), CC BY-SA 4.0',
     },
   },
 ];
@@ -166,7 +168,7 @@ export const CAMERA_PRESETS: Record<ViewPresetId, CameraPreset> = {
   },
   'head-brain': {
     id: 'head-brain',
-    label: 'Head & Brain',
+    label: 'Head & Neck',
     shortLabel: 'Head',
     position: [0.34, 0.78, 0.56],
     target: [0, 0.72, 0],
@@ -175,15 +177,15 @@ export const CAMERA_PRESETS: Record<ViewPresetId, CameraPreset> = {
     id: 'thorax',
     label: 'Thorax',
     shortLabel: 'Thorax',
-    position: [0.22, 0.39, 0.84],
-    target: [0, 0.35, 0],
+    position: [0.22, 0.46, 0.82],
+    target: [0, 0.43, 0.02],
   },
   abdomen: {
     id: 'abdomen',
-    label: 'Abdomen',
+    label: 'Abdomen & Pelvis',
     shortLabel: 'Abdomen',
-    position: [0.22, 0.13, 0.84],
-    target: [0, 0.1, 0],
+    position: [0.22, 0.22, 0.84],
+    target: [0, 0.19, 0.03],
   },
 };
 

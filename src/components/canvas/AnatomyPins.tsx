@@ -17,6 +17,7 @@ export function AnatomyPins() {
   const selectedId = useAnatoLabStore((s) => s.selectedId);
   const hoveredId = useAnatoLabStore((s) => s.hoveredId);
   const isolatedId = useAnatoLabStore((s) => s.isolatedId);
+  const hiddenMeshKeys = useAnatoLabStore((s) => s.hiddenMeshKeys);
   const xrayMode = useAnatoLabStore((s) => s.xrayMode);
   const viewPreset = useAnatoLabStore((s) => s.viewPreset);
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
@@ -62,19 +63,42 @@ export function AnatomyPins() {
     xrayMode ||
     (activeSystems.nervous?.opacity ?? 1) < 0.85 ||
     selectedItem?.region === 'Head & Neck';
+  const showThoraxDetailPins =
+    viewPreset === 'thorax' || xrayMode || selectedItem?.region === 'Thorax';
+  const showAbdomenDetailPins =
+    viewPreset === 'abdomen' ||
+    xrayMode ||
+    selectedItem?.region === 'Abdomen' ||
+    selectedItem?.region === 'Pelvis';
 
   const visiblePins = showPins
     ? ANATOMY_CATALOG.filter((item) => {
         const layer = activeSystems[item.system];
         if (!layer?.visible || layer.opacity <= 0.01) return false;
+        if (hiddenMeshKeys.includes(`catalog:${item.id}`)) return false;
         if (isolatedId && isolatedId !== item.id) return false;
         if (
           item.pinTier === 'detail' &&
-          !showBrainDetailPins &&
           selectedId !== item.id &&
           hoveredId !== item.id
         ) {
-          return false;
+          if (item.region === 'Head & Neck' && !showBrainDetailPins) return false;
+          if (item.region === 'Thorax' && !showThoraxDetailPins) return false;
+          if (
+            (item.region === 'Abdomen' || item.region === 'Pelvis') &&
+            !showAbdomenDetailPins
+          ) {
+            return false;
+          }
+          if (
+            item.region !== 'Head & Neck' &&
+            item.region !== 'Thorax' &&
+            item.region !== 'Abdomen' &&
+            item.region !== 'Pelvis' &&
+            !xrayMode
+          ) {
+            return false;
+          }
         }
         return true;
       })

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
+import { formatSideLabel } from '../../data/brainManifest';
 import { BODY_SYSTEM_MAP, BODY_SYSTEMS } from '../../data/systemsRegistry';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import {
@@ -96,10 +97,22 @@ function RichTutorText({
 
 export function AnatomyTutor() {
   const selectedId = useAnatoLabStore((s) => s.selectedId);
+  const selectedBrainNodeId = useAnatoLabStore((s) => s.selectedBrainNodeId);
+  const selectedSystemMesh = useAnatoLabStore((s) => s.selectedSystemMesh);
+  const brainManifest = useAnatoLabStore((s) => s.brainManifest);
   const activeSystems = useAnatoLabStore((s) => s.activeSystems);
   const focusStructureFromTutor = useAnatoLabStore((s) => s.focusStructureFromTutor);
 
   const focusedStructure = selectedId ? ANATOMY_MAP[selectedId] : null;
+  const focusedBrainNode =
+    selectedBrainNodeId !== null
+      ? brainManifest.find((n) => n.id === selectedBrainNodeId) ?? null
+      : null;
+  const activeDisplayName = focusedBrainNode
+    ? `${focusedBrainNode.label} (${formatSideLabel(focusedBrainNode.side)})`
+    : selectedSystemMesh
+      ? selectedSystemMesh.label
+      : focusedStructure?.name ?? null;
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
@@ -129,7 +142,7 @@ export function AnatomyTutor() {
       id: `u-${Date.now()}`,
       role: 'user',
       body: prompt,
-      structureLabel: focusedStructure?.name,
+      structureLabel: activeDisplayName ?? undefined,
     };
 
     setMessages((prev) => [...prev, userMsg]);
@@ -143,6 +156,11 @@ export function AnatomyTutor() {
     const response = await askAnatomyTutor({
       prompt,
       focusedStructure,
+      focusedBrainNode,
+      focusedSystemMeshLabel: selectedSystemMesh?.label ?? null,
+      focusedSystemMeshSystem: selectedSystemMesh
+        ? BODY_SYSTEM_MAP[selectedSystemMesh.systemId].name
+        : null,
       activeSystemIds,
     });
 
@@ -246,34 +264,44 @@ export function AnatomyTutor() {
                 </div>
                 <div>
                   <div className="font-display text-xs font-bold text-slate-900 dark:text-white">
-                    Astra MBBS Anatomy Tutor
+                    Full-Body 3D Anatomy Tutor
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-300">
-                    3D-synced clinical Q&amp;A &amp; SBAQ quizzing
+                    3D-synced clinical Q&amp;A across all 7 body systems
                   </div>
                 </div>
               </div>
               <p className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                {focusedStructure ? (
+                {activeDisplayName ? (
                   <>
                     Ready to discuss{' '}
                     <span className="font-semibold text-slate-900 dark:text-white">
-                      {focusedStructure.name}
+                      {activeDisplayName}
                     </span>
-                    . Tap a quick prompt below or ask any clinical anatomy question—clicking any
-                    structure chip flies the 3D camera directly to it.
+                    . Tap a quick prompt below or ask about any bone, muscle, vessel, organ, or
+                    nerve—clicking any structure chip flies the 3D camera directly to it.
                   </>
                 ) : (
                   <>
-                    Select any 3D organ or tap a structure chip below to focus the camera and launch
-                    targeted MBBS revision:
+                    Select any 3D structure across Skeletal, Muscular, CVS, Respiratory, GIT,
+                    Urinary, or Nervous systems, or tap a chip below to launch MBBS revision:
                   </>
                 )}
               </p>
 
-              {!focusedStructure && (
+              {!activeDisplayName && (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {(['hippocampus', 'frontal-lobe', 'cerebellum', 'medulla', 'heart'] as const).map(
+                  {(
+                    [
+                      'thoracic-cage',
+                      'pectoralis-major',
+                      'heart',
+                      'right-lung',
+                      'liver',
+                      'right-kidney',
+                      'frontal-lobe',
+                    ] as const
+                  ).map(
                     (id) => {
                       const item = ANATOMY_MAP[id];
                       if (!item) return null;
@@ -416,9 +444,9 @@ export function AnatomyTutor() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={
-              focusedStructure
-                ? `Ask about ${focusedStructure.name}...`
-                : 'Ask any MBBS anatomy question...'
+              activeDisplayName
+                ? `Ask about ${activeDisplayName}...`
+                : 'Ask about any bone, muscle, organ, vessel...'
             }
             aria-label="Ask AI Anatomy Tutor"
             className="flex-1 rounded-xl border border-slate-200/90 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#4F86E8] focus:outline-none dark:border-blue-300/18 dark:bg-[#0D1C35] dark:text-slate-100 dark:placeholder:text-slate-500"

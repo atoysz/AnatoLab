@@ -58,7 +58,8 @@ const ALIAS_RULES: AliasRule[] = [
   { pattern: /\b(pons|pontine)\b/i, structureId: 'pons' },
   { pattern: /\b(medulla\s*oblongata|medulla\b|pyramid\w*|olivary)\b/i, structureId: 'medulla' },
   { pattern: /\b(spinal\s*cord|medulla\s*spinalis|cauda\s*equina|conus\s*medullaris)\b/i, structureId: 'spinal-cord' },
-  { pattern: /\b(brachial|sciatic|plexus|nerve|nervus|median\s*nerve|radial\s*nerve|ulnar\s*nerve|femoral\s*nerve)\b/i, structureId: 'brachial-plexus' },
+  { pattern: /\b(sciatic|ischiadic|tibial\s*nerve|fibular\s*nerve|peroneal\s*nerve|lumbosacral\s*plexus|femoral\s*nerve)\b/i, structureId: 'sciatic-nerve' },
+  { pattern: /\b(brachial|plexus|median\s*nerve|radial\s*nerve|ulnar\s*nerve|axillary\s*nerve|nerve|nervus)\b/i, structureId: 'brachial-plexus' },
   // Broad cerebral cortex fallback
   { pattern: /\b(frontal)\b/i, structureId: 'frontal-lobe' },
   { pattern: /\b(parietal)\b/i, structureId: 'parietal-lobe' },
@@ -73,21 +74,30 @@ const ALIAS_RULES: AliasRule[] = [
 
   // Respiratory
   { pattern: /\b(trachea|bronch|carina|larynx|cricoid|thyroid\s*cartilage)\b/i, structureId: 'trachea-bronchi' },
-  { pattern: /\b(right\s*lung|lung.*right|lung.*r\b|pulmo\s*dexter)\b/i, structureId: 'right-lung' },
-  { pattern: /\b(left\s*lung|lung.*left|lung.*l\b|pulmo\s*sinister|lingula)\b/i, structureId: 'left-lung' },
-  { pattern: /\b(lung|pulmo)\b/i, structureId: 'right-lung' },
+  { pattern: /\b(middle\s*lobe.*lung|lung.*middle\s*lobe|right\s*middle\s*lobe)\b/i, structureId: 'right-lung-middle' },
+  { pattern: /\b(right.*inferior\s*lobe|inferior\s*lobe.*right|right\s*lower\s*lobe)\b/i, structureId: 'right-lung-inferior' },
+  { pattern: /\b(right\s*lung|lung.*right|lung.*r\b|pulmo\s*dexter|right.*superior\s*lobe)\b/i, structureId: 'right-lung-superior' },
+  { pattern: /\b(left.*inferior\s*lobe|inferior\s*lobe.*left|left\s*lower\s*lobe)\b/i, structureId: 'left-lung-inferior' },
+  { pattern: /\b(left\s*lung|lung.*left|lung.*l\b|pulmo\s*sinister|lingula|cardiac\s*notch|left.*superior\s*lobe)\b/i, structureId: 'left-lung-superior' },
+  { pattern: /\b(lung|pulmo)\b/i, structureId: 'right-lung-superior' },
   { pattern: /\b(diaphragm)\b/i, structureId: 'diaphragm' },
 
   // Digestive
-  { pattern: /\b(liver|hepar|hepatic|gallbladder|vesica\s*biliaris|biliary)\b/i, structureId: 'liver' },
+  { pattern: /\b(oesophag|esophag)\b/i, structureId: 'oesophagus' },
+  { pattern: /\b(gallbladder|vesica\s*biliaris|biliary|bile\s*duct|cystic\s*duct)\b/i, structureId: 'gallbladder-biliary' },
+  { pattern: /\b(liver|hepar|hepatic|falciform)\b/i, structureId: 'liver' },
   { pattern: /\b(stomach|gaster|gastric|pylor|fundus)\b/i, structureId: 'stomach' },
-  { pattern: /\b(intestin|colon|bowel|jejun|ileum|duoden|cecum|appendix|rectum|sigmoid)\b/i, structureId: 'intestines' },
+  { pattern: /\b(pancrea|duoden|ampulla\s*of\s*vater)\b/i, structureId: 'pancreas-duodenum' },
+  { pattern: /\b(spleen|splen|lien)\b/i, structureId: 'spleen' },
+  { pattern: /\b(small\s*intestin|jejun|ileum|small\s*bowel)\b/i, structureId: 'small-intestine' },
+  { pattern: /\b(large\s*intestin|colon|caecum|cecum|appendix|rectum|sigmoid|intestin|bowel)\b/i, structureId: 'large-intestine' },
 
   // Urinary
-  { pattern: /\b(right\s*kidney|kidney.*right|kidney.*r\b|ren\s*dexter)\b/i, structureId: 'right-kidney' },
-  { pattern: /\b(left\s*kidney|kidney.*left|kidney.*l\b|ren\s*sinister)\b/i, structureId: 'left-kidney' },
+  { pattern: /\b(right\s*kidney|kidney.*right|kidney.*r\b|ren\s*dexter|right\s*adrenal)\b/i, structureId: 'right-kidney' },
+  { pattern: /\b(left\s*kidney|kidney.*left|kidney.*l\b|ren\s*sinister|left\s*adrenal)\b/i, structureId: 'left-kidney' },
   { pattern: /\b(kidney|ren\b|renal|adrenal|suprarenal)\b/i, structureId: 'left-kidney' },
-  { pattern: /\b(ureter|bladder|vesica\s*urinaria|urethra)\b/i, structureId: 'ureters-bladder' },
+  { pattern: /\b(ureter)\b/i, structureId: 'ureters' },
+  { pattern: /\b(bladder|vesica\s*urinaria|urethra|trigone)\b/i, structureId: 'urinary-bladder' },
 
   // Skeletal (post-cranial)
   { pattern: /\b(vertebr|spine|spinal\s*column|sacrum|coccyx|atlas|axis|disc)\b/i, structureId: 'vertebral-column' },

@@ -7,6 +7,8 @@ import { LocalModelTreeDock } from './components/ui/LocalModelTreeDock';
 import { ClinicalInspector } from './components/ui/ClinicalInspector';
 import { OspeSpotter } from './components/ui/OspeSpotter';
 import { BottomToolbar } from './components/ui/BottomToolbar';
+import { CustomPinModal } from './components/ui/CustomPinModal';
+import { CreditsModal } from './components/ui/CreditsModal';
 import { useAnatoLabStore } from './store/useAnatoLabStore';
 
 export default function App() {
@@ -74,6 +76,8 @@ export default function App() {
       {localModel ? <LocalModelTreeDock /> : <SystemLayerDock />}
       {mode === 'ospe' ? <OspeSpotter /> : <ClinicalInspector />}
       <BottomToolbar />
+      <CustomPinModal />
+      <CreditsModal />
 
       {/* Drag-and-Drop .glb / .gltf Overlay */}
       {isDraggingFile && (

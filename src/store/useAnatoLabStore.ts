@@ -6,18 +6,24 @@ import {
   type BodySystemId,
   type ViewPresetId,
 } from '../data/systemsRegistry';
-import { ANATOMY_MAP } from '../data/anatomyCatalog';
+import { ANATOMY_MAP, resolveCatalogStructureId } from '../data/anatomyCatalog';
 import {
   generateOspeQuestions,
   type OspeDrillMode,
   type OspeQuestion,
   type OspeSystemFilter,
 } from '../data/ospeGenerator';
+import {
+  buildInitialNeuroSubLayers,
+  type BrainManifestNode,
+  type HemisphereFilter,
+  type NeuroSubLayerId,
+} from '../data/brainManifest';
 import type { SlicerMode } from '../components/canvas/clippingPlane';
 
 export type AppMode = 'explore' | 'ospe';
 export type ThemeMode = 'light' | 'dark';
-export type RightPanelTab = 'inspector' | 'tutor';
+export type RightPanelTab = 'inspector' | 'tour' | 'tutor';
 export type OspePhase = 'setup' | 'active' | 'summary';
 
 export interface OspeAnswerRecord {
@@ -27,6 +33,38 @@ export interface OspeAnswerRecord {
   chosenId: string;
   prompt: string;
   rationale: string;
+}
+
+export interface CustomSurfacePin {
+  id: string;
+  number: number;
+  label: string;
+  note: string;
+  position: [number, number, number];
+  createdAt: string;
+}
+
+export interface PendingPinDrop {
+  position: [number, number, number];
+  suggestedLabel: string;
+}
+
+export interface DiscoveredSystemMesh {
+  key: string;
+  systemId: BodySystemId;
+  rawName: string;
+  label: string;
+  baseName: string;
+  side: 'left' | 'right' | 'median';
+  matchedCatalogId: string | null;
+}
+
+export interface HoveredBrainNode {
+  id: number;
+  label: string;
+  side: 'left' | 'right' | 'median';
+  category: string;
+  region: string;
 }
 
 export interface OspeSessionState {
@@ -118,11 +156,40 @@ interface AnatoLabState {
   // Phase 5: 3D OSPE Spotter Station
   ospe: OspeSessionState;
 
+  // High-Detail Z-Anatomy Brain Manifest & Neuroanatomy Sub-Layers
+  brainManifest: BrainManifestNode[];
+  neuroSubLayers: Record<NeuroSubLayerId, boolean>;
+  hemisphereFilter: HemisphereFilter;
+  cortexOpacity: number;
+  selectedBrainNodeId: number | null;
+  hoveredBrainNode: HoveredBrainNode | null;
+  /** Nonce incremented to request HighDetailBrain to focus camera on selectedBrainNodeId */
+  brainFocusNonce: number;
+
+  // Custom 3D Surface Landmark Pinning (persisted in localStorage)
+  dropPinMode: boolean;
+  customPins: CustomSurfacePin[];
+  pendingPinDrop: PendingPinDrop | null;
+  creditsModalOpen: boolean;
+
+  // NeuroAtlas-Style Dissection Controls & Full-Body Z-Anatomy System Meshes
+  fadeOthersMode: boolean;
+  hiddenMeshKeys: string[];
+  discoveredSystemMeshes: Partial<Record<BodySystemId, DiscoveredSystemMesh[]>>;
+  selectedSystemMesh: DiscoveredSystemMesh | null;
+  hoveredSystemMesh: DiscoveredSystemMesh | null;
+  systemMeshFocusNonce: number;
+
+  // Guided 3D Tours
+  activeTourId: string | null;
+  activeTourStopIndex: number;
+
   // Actions
   setAvailableGlbSystems: (map: Partial<Record<BodySystemId, string>>) => void;
   toggleSystem: (id: BodySystemId) => void;
   setSystemOpacity: (id: BodySystemId, opacity: number) => void;
   showAllSystems: () => void;
+  resetDefaultLayers: () => void;
   focusCnsPreset: () => void;
   toggleMannequin: () => void;
   setMannequinOpacity: (opacity: number) => void;
@@ -177,6 +244,63 @@ interface AnatoLabState {
   finishOspeStation: () => void;
   resetOspeToSetup: () => void;
   inspectMissedStructure: (structureId: string) => void;
+
+  // High-Detail Brain & Neuro Sub-Layer actions
+  setBrainManifest: (nodes: BrainManifestNode[]) => void;
+  toggleNeuroSubLayer: (id: NeuroSubLayerId) => void;
+  setHemisphereFilter: (filter: HemisphereFilter) => void;
+  setCortexOpacity: (opacity: number) => void;
+  peelCortexPreset: () => void;
+  resetNeuroSubLayers: () => void;
+  selectBrainNode: (
+    nodeId: number | null,
+    opts?: {
+      matchedCatalogId?: string | null;
+      focusPosition?: [number, number, number];
+      focusTarget?: [number, number, number];
+      requestMeshFocus?: boolean;
+    }
+  ) => void;
+  setHoveredBrainNode: (node: HoveredBrainNode | null) => void;
+
+  // Custom 3D Surface Landmark Pinning & Credits Modal
+  toggleDropPinMode: () => void;
+  setDropPinMode: (enabled: boolean) => void;
+  openPendingPinDrop: (position: [number, number, number], suggestedLabel: string) => void;
+  cancelPendingPinDrop: () => void;
+  saveCustomPin: (label: string, note: string) => void;
+  deleteCustomPin: (id: string) => void;
+  importCustomPins: (pins: CustomSurfacePin[]) => void;
+  clearCustomPins: () => void;
+  setCreditsModalOpen: (open: boolean) => void;
+
+  // Dissection Controls (Fade Others, Hide Selected, Show All)
+  toggleFadeOthers: () => void;
+  hideSelectedStructure: () => void;
+  showAllDissected: () => void;
+
+  // Full-Body Z-Anatomy System Mesh Discovery & Selection
+  registerSystemMeshes: (systemId: BodySystemId, meshes: DiscoveredSystemMesh[]) => void;
+  selectSystemMesh: (
+    mesh: DiscoveredSystemMesh | null,
+    opts?: {
+      focusPosition?: [number, number, number];
+      focusTarget?: [number, number, number];
+      requestMeshFocus?: boolean;
+    }
+  ) => void;
+  setHoveredSystemMesh: (mesh: DiscoveredSystemMesh | null) => void;
+
+  // Guided 3D Tours
+  setActiveTourState: (tourId: string | null, stopIndex?: number) => void;
+  applyTourSystems: (
+    systemsConfig: Partial<Record<BodySystemId, { visible: boolean; opacity: number }>>,
+    neuroConfig?: {
+      cortexOpacity: number;
+      hemisphere: HemisphereFilter;
+      subLayers: Partial<Record<NeuroSubLayerId, boolean>>;
+    }
+  ) => void;
 }
 
 function buildInitialSystems(): Record<BodySystemId, SystemLayerState> {
@@ -203,7 +327,39 @@ function isDesktopViewport(): boolean {
   return window.innerWidth >= 1024;
 }
 
+const CUSTOM_PINS_STORAGE = 'anatolab_custom_pins';
+
+function loadStoredCustomPins(): CustomSurfacePin[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_PINS_STORAGE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (p): p is CustomSurfacePin =>
+        p &&
+        typeof p.id === 'string' &&
+        typeof p.label === 'string' &&
+        Array.isArray(p.position) &&
+        p.position.length === 3
+    );
+  } catch {
+    return [];
+  }
+}
+
+function persistCustomPins(pins: CustomSurfacePin[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CUSTOM_PINS_STORAGE, JSON.stringify(pins));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 let cameraNonce = 1;
+let brainFocusCounter = 1;
 
 export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
   activeSystems: buildInitialSystems(),
@@ -239,7 +395,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
   ospe: {
     phase: 'setup',
     drillMode: 'find-3d',
-    systemFilter: 'cns',
+    systemFilter: 'all',
     timerEnabled: true,
     timerDurationSec: 180,
     startedAtMs: null,
@@ -249,6 +405,29 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
     answers: [],
     currentFeedback: null,
   },
+
+  brainManifest: [],
+  neuroSubLayers: buildInitialNeuroSubLayers(),
+  hemisphereFilter: 'both',
+  cortexOpacity: 1,
+  selectedBrainNodeId: null,
+  hoveredBrainNode: null,
+  brainFocusNonce: 0,
+
+  dropPinMode: false,
+  customPins: loadStoredCustomPins(),
+  pendingPinDrop: null,
+  creditsModalOpen: false,
+
+  fadeOthersMode: false,
+  hiddenMeshKeys: [],
+  discoveredSystemMeshes: {},
+  selectedSystemMesh: null,
+  hoveredSystemMesh: null,
+  systemMeshFocusNonce: 0,
+
+  activeTourId: null,
+  activeTourStopIndex: 0,
 
   setAvailableGlbSystems: (map) => set({ availableGlbSystems: map }),
 
@@ -297,6 +476,25 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
       return { activeSystems: next, isolatedId: null };
     }),
 
+  resetDefaultLayers: () =>
+    set(() => ({
+      activeSystems: buildInitialSystems(),
+      showMannequin: true,
+      mannequinOpacity: 1,
+      isolatedId: null,
+      fadeOthersMode: false,
+      hiddenMeshKeys: [],
+      xrayMode: false,
+      unmappedSelection: null,
+      selectedMeshUuid: null,
+      viewPreset: 'full-body',
+      cameraGoal: {
+        position: CAMERA_PRESETS['full-body'].position,
+        target: CAMERA_PRESETS['full-body'].target,
+        nonce: ++cameraNonce,
+      },
+    })),
+
   focusCnsPreset: () =>
     set(() => ({
       activeSystems: buildInitialSystems(),
@@ -323,14 +521,18 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
     if (!id) {
       set({
         selectedId: null,
+        selectedBrainNodeId: null,
+        selectedSystemMesh: null,
         isolatedId: null,
+        fadeOthersMode: false,
         selectedMeshUuid: null,
         unmappedSelection: null,
         rightInspectorOpen: false,
       });
       return;
     }
-    const item = ANATOMY_MAP[id];
+    const resolvedId = resolveCatalogStructureId(id);
+    const item = ANATOMY_MAP[resolvedId];
     if (!item) return;
 
     set((state) => {
@@ -349,13 +551,24 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
           }
         : state.activeSystems;
 
+      const nextPreset: ViewPresetId =
+        item.region === 'Head & Neck'
+          ? 'head-brain'
+          : item.region === 'Thorax'
+            ? 'thorax'
+            : item.region === 'Abdomen' || item.region === 'Pelvis'
+              ? 'abdomen'
+              : state.viewPreset;
+
       return {
         activeSystems: nextSystems,
-        selectedId: id,
+        selectedId: resolvedId,
+        selectedBrainNodeId: null,
+        selectedSystemMesh: null,
         unmappedSelection: null,
-        isolatedId: state.isolatedId && state.isolatedId !== id ? id : state.isolatedId,
+        isolatedId: state.isolatedId && state.isolatedId !== resolvedId ? resolvedId : state.isolatedId,
         rightInspectorOpen: true,
-        viewPreset: item.region === 'Head & Neck' ? 'head-brain' : state.viewPreset,
+        viewPreset: nextPreset,
         cameraGoal: state.localModel
           ? state.cameraGoal
           : {
@@ -435,11 +648,17 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
     const cfg = CAMERA_PRESETS['full-body'];
     set({
       selectedId: null,
+      selectedBrainNodeId: null,
+      selectedSystemMesh: null,
       isolatedId: null,
+      fadeOthersMode: false,
+      hiddenMeshKeys: [],
       selectedMeshUuid: null,
       unmappedSelection: null,
       xrayMode: false,
       slicerMode: 'off',
+      dropPinMode: false,
+      pendingPinDrop: null,
       viewPreset: 'full-body',
       cameraGoal: {
         position: cfg.position,
@@ -476,7 +695,9 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         }
       }
 
-      const cleanStructureId = structureId?.trim().toLowerCase() ?? '';
+      const cleanStructureId = structureId
+        ? resolveCatalogStructureId(structureId)
+        : '';
       const structure = cleanStructureId ? ANATOMY_MAP[cleanStructureId] : null;
 
       if (structure) {
@@ -807,7 +1028,12 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         };
       }
     } else {
-      nextSystems.nervous = { visible: true, opacity: 1 };
+      for (const sys of BODY_SYSTEMS) {
+        nextSystems[sys.id] = {
+          visible: sys.id === systemFilter,
+          opacity: sys.defaultOpacity,
+        };
+      }
     }
 
     // Ensure first question's system is visible
@@ -821,9 +1047,20 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
       };
     }
 
+    const presetByFilter: Record<OspeSystemFilter, ViewPresetId> = {
+      all: 'full-body',
+      skeletal: 'full-body',
+      muscular: 'full-body',
+      cardiovascular: 'thorax',
+      respiratory: 'thorax',
+      digestive: 'abdomen',
+      urinary: 'abdomen',
+      nervous: 'head-brain',
+    };
+
     const isPinned = drillMode === 'pinned-sbaq';
     const shouldXray = Boolean(isPinned && firstStructure?.isDeepStructure);
-    const defaultPreset = systemFilter === 'cns' ? 'head-brain' : 'full-body';
+    const defaultPreset = presetByFilter[systemFilter] ?? 'full-body';
     const presetCfg = CAMERA_PRESETS[defaultPreset];
 
     set({
@@ -954,8 +1191,18 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
 
     const nextQ = ospe.questions[nextIdx];
     const nextStructure = ANATOMY_MAP[nextQ.structureId];
+    const presetByFilter: Record<OspeSystemFilter, ViewPresetId> = {
+      all: 'full-body',
+      skeletal: 'full-body',
+      muscular: 'full-body',
+      cardiovascular: 'thorax',
+      respiratory: 'thorax',
+      digestive: 'abdomen',
+      urinary: 'abdomen',
+      nervous: 'head-brain',
+    };
     const isPinned = ospe.drillMode === 'pinned-sbaq';
-    const defaultPreset = ospe.systemFilter === 'cns' ? 'head-brain' : 'full-body';
+    const defaultPreset = presetByFilter[ospe.systemFilter] ?? 'full-body';
     const presetCfg = CAMERA_PRESETS[defaultPreset];
 
     const nextSystems = { ...state.activeSystems };
@@ -1034,6 +1281,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         mode: 'explore',
         activeSystems: nextSystems,
         selectedId: item.id,
+        selectedBrainNodeId: null,
         isolatedId: null,
         xrayMode: Boolean(item.isDeepStructure),
         rightPanelTab: 'inspector',
@@ -1054,4 +1302,372 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
       };
     });
   },
+
+  // High-Detail Brain & Neuro Sub-Layer Actions
+  setBrainManifest: (nodes) => set({ brainManifest: nodes }),
+
+  toggleNeuroSubLayer: (id) =>
+    set((state) => ({
+      neuroSubLayers: {
+        ...state.neuroSubLayers,
+        [id]: !state.neuroSubLayers[id],
+      },
+    })),
+
+  setHemisphereFilter: (filter) => set({ hemisphereFilter: filter }),
+
+  setCortexOpacity: (opacity) =>
+    set({ cortexOpacity: Math.max(0, Math.min(1, opacity)) }),
+
+  peelCortexPreset: () =>
+    set((state) => ({
+      activeSystems: {
+        ...state.activeSystems,
+        nervous: { visible: true, opacity: 1 },
+      },
+      neuroSubLayers: {
+        ...state.neuroSubLayers,
+        cortex: true,
+        tracts: true,
+        deep_nuclei: true,
+        ventricles: true,
+        arteries: true,
+        veins_sinuses: true,
+        cranial_nerves: true,
+        brainstem_cerebellum: true,
+      },
+      cortexOpacity: 0.14,
+      viewPreset: 'head-brain',
+      cameraGoal: {
+        position: CAMERA_PRESETS['head-brain'].position,
+        target: CAMERA_PRESETS['head-brain'].target,
+        nonce: ++cameraNonce,
+      },
+    })),
+
+  resetNeuroSubLayers: () =>
+    set({
+      neuroSubLayers: buildInitialNeuroSubLayers(),
+      hemisphereFilter: 'both',
+      cortexOpacity: 1,
+    }),
+
+  selectBrainNode: (nodeId, opts) => {
+    if (nodeId === null) {
+      set({ selectedBrainNodeId: null });
+      return;
+    }
+
+    set((state) => {
+      const node = state.brainManifest.find((n) => n.id === nodeId);
+      const nextSubLayers = { ...state.neuroSubLayers };
+      let nextHemisphere = state.hemisphereFilter;
+      let nextCortexOpacity = state.cortexOpacity;
+
+      if (node) {
+        // Ensure the target node's sub-layer and hemisphere are visible
+        if (node.category === 'cortex') nextSubLayers.cortex = true;
+        else if (node.category === 'tracts' || node.category === 'white_matter')
+          nextSubLayers.tracts = true;
+        else if (node.category === 'deep_grey' || node.category === 'diencephalon')
+          nextSubLayers.deep_nuclei = true;
+        else if (node.category === 'ventricles') nextSubLayers.ventricles = true;
+        else if (node.category === 'brainstem' || node.category === 'cerebellum')
+          nextSubLayers.brainstem_cerebellum = true;
+        else if (node.category === 'arteries') nextSubLayers.arteries = true;
+        else if (node.category === 'veins_sinuses') nextSubLayers.veins_sinuses = true;
+        else if (node.category === 'cranial_nerves') nextSubLayers.cranial_nerves = true;
+        else if (node.category === 'meninges_dura') nextSubLayers.meninges_dura = true;
+
+        if (node.side === 'left' && nextHemisphere === 'right') nextHemisphere = 'both';
+        if (node.side === 'right' && nextHemisphere === 'left') nextHemisphere = 'both';
+
+        // If user searches/selects a deep internal brain structure, softly peel cortex so it's visible!
+        if (
+          node.category === 'tracts' ||
+          node.category === 'white_matter' ||
+          node.category === 'deep_grey' ||
+          node.category === 'diencephalon' ||
+          node.category === 'ventricles'
+        ) {
+          nextCortexOpacity = Math.min(nextCortexOpacity, 0.22);
+        }
+      }
+
+      const nextGoal =
+        opts?.focusPosition && opts?.focusTarget
+          ? {
+              position: opts.focusPosition,
+              target: opts.focusTarget,
+              nonce: ++cameraNonce,
+            }
+          : state.cameraGoal;
+
+      return {
+        mode: 'explore',
+        activeSystems: {
+          ...state.activeSystems,
+          nervous: {
+            visible: true,
+            opacity: state.activeSystems.nervous.opacity < 0.15 ? 1 : state.activeSystems.nervous.opacity,
+          },
+        },
+        neuroSubLayers: nextSubLayers,
+        hemisphereFilter: nextHemisphere,
+        cortexOpacity: nextCortexOpacity,
+        selectedBrainNodeId: nodeId,
+        selectedSystemMesh: null,
+        selectedId: opts?.matchedCatalogId ?? null,
+        unmappedSelection: null,
+        rightInspectorOpen: true,
+        viewPreset: 'head-brain',
+        cameraGoal: nextGoal,
+        brainFocusNonce: opts?.requestMeshFocus
+          ? ++brainFocusCounter
+          : state.brainFocusNonce,
+      };
+    });
+  },
+
+  setHoveredBrainNode: (node) => set({ hoveredBrainNode: node }),
+
+  // Custom 3D Surface Landmark Pinning
+  toggleDropPinMode: () =>
+    set((state) => ({
+      dropPinMode: !state.dropPinMode,
+      pendingPinDrop: null,
+    })),
+
+  setDropPinMode: (enabled) =>
+    set({ dropPinMode: enabled, pendingPinDrop: null }),
+
+  openPendingPinDrop: (position, suggestedLabel) =>
+    set({
+      pendingPinDrop: { position, suggestedLabel },
+    }),
+
+  cancelPendingPinDrop: () => set({ pendingPinDrop: null }),
+
+  saveCustomPin: (label, note) =>
+    set((state) => {
+      if (!state.pendingPinDrop) return state;
+      const nextNum =
+        state.customPins.reduce((max, p) => Math.max(max, p.number), 0) + 1;
+      const pin: CustomSurfacePin = {
+        id: `cpin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        number: nextNum,
+        label: label.trim() || `Landmark #${nextNum}`,
+        note: note.trim(),
+        position: state.pendingPinDrop.position,
+        createdAt: new Date().toISOString(),
+      };
+      const updated = [...state.customPins, pin];
+      persistCustomPins(updated);
+      return {
+        customPins: updated,
+        pendingPinDrop: null,
+      };
+    }),
+
+  deleteCustomPin: (id) =>
+    set((state) => {
+      const updated = state.customPins.filter((p) => p.id !== id);
+      persistCustomPins(updated);
+      return { customPins: updated };
+    }),
+
+  importCustomPins: (pins) =>
+    set(() => {
+      const normalized = pins.map((p, idx) => ({
+        id: p.id || `cpin-imp-${Date.now()}-${idx}`,
+        number: idx + 1,
+        label: String(p.label || `Landmark #${idx + 1}`).slice(0, 120),
+        note: String(p.note || '').slice(0, 800),
+        position: [
+          Number(p.position[0]) || 0,
+          Number(p.position[1]) || 0,
+          Number(p.position[2]) || 0,
+        ] as [number, number, number],
+        createdAt: p.createdAt || new Date().toISOString(),
+      }));
+      persistCustomPins(normalized);
+      return { customPins: normalized };
+    }),
+
+  clearCustomPins: () => {
+    persistCustomPins([]);
+    set({ customPins: [] });
+  },
+
+  setCreditsModalOpen: (open) => set({ creditsModalOpen: open }),
+
+  // NeuroAtlas-Style Dissection Controls
+  toggleFadeOthers: () =>
+    set((state) => {
+      const hasSelection = Boolean(
+        state.selectedId ||
+          state.selectedBrainNodeId !== null ||
+          state.selectedSystemMesh ||
+          state.selectedMeshUuid
+      );
+      if (!hasSelection && !state.fadeOthersMode) return state;
+      return {
+        fadeOthersMode: !state.fadeOthersMode,
+        isolatedId: !state.fadeOthersMode ? null : state.isolatedId,
+      };
+    }),
+
+  hideSelectedStructure: () =>
+    set((state) => {
+      if (state.localModel && state.selectedMeshUuid) {
+        return {
+          localMeshes: state.localMeshes.map((m) =>
+            m.uuid === state.selectedMeshUuid ? { ...m, visible: false } : m
+          ),
+          selectedMeshUuid: null,
+          selectedId: null,
+          unmappedSelection: null,
+          fadeOthersMode: false,
+        };
+      }
+
+      let keyToHide: string | null = null;
+      if (state.selectedBrainNodeId !== null) {
+        keyToHide = `brain:${state.selectedBrainNodeId}`;
+      } else if (state.selectedSystemMesh) {
+        keyToHide = state.selectedSystemMesh.key;
+      } else if (state.selectedId) {
+        keyToHide = `catalog:${state.selectedId}`;
+      }
+
+      if (!keyToHide) return state;
+      const nextHidden = state.hiddenMeshKeys.includes(keyToHide)
+        ? state.hiddenMeshKeys
+        : [...state.hiddenMeshKeys, keyToHide];
+
+      return {
+        hiddenMeshKeys: nextHidden,
+        selectedId: null,
+        selectedBrainNodeId: null,
+        selectedSystemMesh: null,
+        isolatedId: null,
+        fadeOthersMode: false,
+      };
+    }),
+
+  showAllDissected: () =>
+    set((state) => ({
+      hiddenMeshKeys: [],
+      fadeOthersMode: false,
+      isolatedId: null,
+      localMeshes: state.localModel
+        ? state.localMeshes.map((m) => ({ ...m, visible: true }))
+        : state.localMeshes,
+    })),
+
+  // Full-Body Z-Anatomy System Mesh Discovery & Selection
+  registerSystemMeshes: (systemId, meshes) =>
+    set((state) => ({
+      discoveredSystemMeshes: {
+        ...state.discoveredSystemMeshes,
+        [systemId]: meshes,
+      },
+    })),
+
+  selectSystemMesh: (mesh, opts) => {
+    if (!mesh) {
+      set({ selectedSystemMesh: null });
+      return;
+    }
+
+    set((state) => {
+      const sysState = state.activeSystems[mesh.systemId];
+      const nextSystems =
+        !sysState.visible || sysState.opacity < 0.15
+          ? {
+              ...state.activeSystems,
+              [mesh.systemId]: {
+                visible: true,
+                opacity:
+                  sysState.opacity < 0.15
+                    ? BODY_SYSTEM_MAP[mesh.systemId].defaultOpacity
+                    : sysState.opacity,
+              },
+            }
+          : state.activeSystems;
+
+      const nextGoal =
+        opts?.focusPosition && opts?.focusTarget
+          ? {
+              position: opts.focusPosition,
+              target: opts.focusTarget,
+              nonce: ++cameraNonce,
+            }
+          : state.cameraGoal;
+
+      return {
+        mode: 'explore',
+        activeSystems: nextSystems,
+        selectedSystemMesh: mesh,
+        selectedBrainNodeId: null,
+        selectedId: mesh.matchedCatalogId,
+        unmappedSelection: null,
+        rightInspectorOpen: true,
+        cameraGoal: nextGoal,
+        systemMeshFocusNonce: opts?.requestMeshFocus
+          ? state.systemMeshFocusNonce + 1
+          : state.systemMeshFocusNonce,
+      };
+    });
+  },
+
+  setHoveredSystemMesh: (mesh) => set({ hoveredSystemMesh: mesh }),
+
+  // Guided 3D Tours
+  setActiveTourState: (tourId, stopIndex = 0) =>
+    set({
+      activeTourId: tourId,
+      activeTourStopIndex: stopIndex,
+    }),
+
+  applyTourSystems: (systemsConfig, neuroConfig) =>
+    set((state) => {
+      const nextSystems = { ...state.activeSystems };
+      for (const sys of BODY_SYSTEMS) {
+        const override = systemsConfig[sys.id];
+        if (override) {
+          nextSystems[sys.id] = {
+            visible: override.visible,
+            opacity: override.opacity,
+          };
+        } else {
+          nextSystems[sys.id] = {
+            ...nextSystems[sys.id],
+            visible: false,
+          };
+        }
+      }
+
+      const nextSubLayers = neuroConfig
+        ? {
+            ...buildInitialNeuroSubLayers(),
+            ...neuroConfig.subLayers,
+          }
+        : state.neuroSubLayers;
+
+      return {
+        mode: 'explore',
+        localModel: null,
+        localMeshes: [],
+        activeSystems: nextSystems,
+        showMannequin: true,
+        isolatedId: null,
+        fadeOthersMode: false,
+        hiddenMeshKeys: [],
+        xrayMode: false,
+        neuroSubLayers: nextSubLayers,
+        hemisphereFilter: neuroConfig ? neuroConfig.hemisphere : state.hemisphereFilter,
+        cortexOpacity: neuroConfig ? neuroConfig.cortexOpacity : state.cortexOpacity,
+      };
+    }),
 }));

@@ -1,8 +1,8 @@
 import { ANATOMY_CATALOG, type AnatomyStructure } from './anatomyCatalog';
-import { BODY_SYSTEM_MAP } from './systemsRegistry';
+import { BODY_SYSTEM_MAP, type BodySystemId } from './systemsRegistry';
 
 export type OspeDrillMode = 'find-3d' | 'pinned-sbaq';
-export type OspeSystemFilter = 'cns' | 'all';
+export type OspeSystemFilter = 'all' | BodySystemId;
 
 export interface OspeQuestionOption {
   id: string;
@@ -66,7 +66,7 @@ function pickDistractors(
     pool.filter((s) => s.id !== target.id && s.system === target.system)
   );
   const otherSystems = shuffle(
-    pool.filter((s) => s.id !== target.id && s.system !== target.system)
+    ANATOMY_CATALOG.filter((s) => s.id !== target.id && s.system !== target.system)
   );
   return [...sameSystem, ...otherSystems].slice(0, count);
 }
@@ -81,9 +81,9 @@ export function generateOspeQuestions(
   count = 6
 ): OspeQuestion[] {
   const pool =
-    filter === 'cns'
-      ? ANATOMY_CATALOG.filter((s) => s.system === 'nervous')
-      : ANATOMY_CATALOG;
+    filter === 'all'
+      ? ANATOMY_CATALOG
+      : ANATOMY_CATALOG.filter((s) => s.system === filter);
 
   const selected = shuffle(pool).slice(0, Math.min(count, pool.length));
 
@@ -116,7 +116,7 @@ export function generateOspeQuestions(
       }
 
       const hint = `${BODY_SYSTEM_MAP[structure.system].name} · ${structure.region}${
-        structure.isDeepStructure ? ' (Deep CNS — enable X-Ray Mode to see inside!)' : ''
+        structure.isDeepStructure ? ' (Deep structure — enable X-Ray Mode to see inside!)' : ''
       }`;
 
       const rationale = lesion

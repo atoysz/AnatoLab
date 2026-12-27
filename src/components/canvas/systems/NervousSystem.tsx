@@ -1,15 +1,14 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { useAnatoLabStore } from '../../../store/useAnatoLabStore';
 import { InteractiveStructure, buildTubeGeometry } from '../InteractiveStructure';
 
 interface NervousSystemProps {
   opacity: number;
   /**
-   * When true, the high-detail `/models/nervous.glb` brain mesh renders the outer
-   * cerebral/cerebellar/brainstem surface; procedural lobes act only as subtle
-   * selection/OSPE highlight overlays while deep CNS structures (Corpus Callosum,
-   * Hippocampus, Lateral Ventricles), Spinal Cord, and Plexuses remain fully active.
+   * When true, the high-detail Z-Anatomy `/models/brain.glb` renders the entire
+   * intracranial brain (cortex, tracts, deep nuclei, ventricles, brainstem, cerebellum,
+   * arteries, sinuses, cranial nerves); this component renders only the extracranial
+   * Spinal Cord & Peripheral Nerve Plexuses so there is zero overlap.
    */
   hasGlbBrain?: boolean;
 }
@@ -116,24 +115,7 @@ function createLobeGeometry(
 }
 
 export function NervousSystem({ opacity, hasGlbBrain = false }: NervousSystemProps) {
-  const selectedId = useAnatoLabStore((s) => s.selectedId);
-  const ospe = useAnatoLabStore((s) => s.ospe);
-  const mode = useAnatoLabStore((s) => s.mode);
-
-  const isRegionHighlighted = (regionId: string) => {
-    if (!hasGlbBrain) return true;
-    if (selectedId === regionId) return true;
-    if (mode === 'ospe' && ospe.phase === 'active') {
-      const fb = ospe.currentFeedback;
-      if (fb && (fb.targetId === regionId || fb.chosenId === regionId)) return true;
-      const cur = ospe.questions[ospe.currentIndex];
-      if (ospe.drillMode === 'pinned-sbaq' && cur?.structureId === regionId) return true;
-    }
-    return false;
-  };
-
-  const regionOpacity = (regionId: string) =>
-    !hasGlbBrain ? opacity : isRegionHighlighted(regionId) ? Math.min(opacity, 0.34) : 0;
+  const regionOpacity = (_regionId?: string) => (hasGlbBrain ? 0 : opacity);
 
   const corticalBump = useMemo(() => createCorticalBumpTexture(), []);
   const foliaBump = useMemo(() => createFoliaBumpTexture(), []);
@@ -521,72 +503,72 @@ export function NervousSystem({ opacity, hasGlbBrain = false }: NervousSystemPro
         )}
       </InteractiveStructure>
 
-      {/* 5. Corpus Callosum (Deep midline white-matter commissural arch) */}
-      <InteractiveStructure
-        id="corpus-callosum"
-        baseColor="#FAF0E1"
-        systemOpacity={opacity}
-        roughness={0.36}
-        emissiveTint="#F59E0B"
-      >
-        {({ materialProps }) => (
-          <mesh geometry={callosumGeo} scale={[2.3, 1, 1]}>
-            <meshStandardMaterial {...materialProps} />
-          </mesh>
-        )}
-      </InteractiveStructure>
-
-      {/* 6. Hippocampus & Limbic Core (Paired medial temporal arch + fornix + amygdala) */}
-      <InteractiveStructure
-        id="hippocampus"
-        baseColor="#E07A5F"
-        systemOpacity={opacity}
-        roughness={0.38}
-        emissiveTint="#FB7185"
-      >
-        {({ materialProps }) => (
-          <group>
-            {hippocampusGeos.map((geo, idx) => (
-              <mesh key={idx} geometry={geo}>
+      {/* 5. Corpus Callosum, Hippocampus & Lateral Ventricles (only when procedural brain active) */}
+      {!hasGlbBrain && (
+        <>
+          <InteractiveStructure
+            id="corpus-callosum"
+            baseColor="#FAF0E1"
+            systemOpacity={opacity}
+            roughness={0.36}
+            emissiveTint="#F59E0B"
+          >
+            {({ materialProps }) => (
+              <mesh geometry={callosumGeo} scale={[2.3, 1, 1]}>
                 <meshStandardMaterial {...materialProps} />
               </mesh>
-            ))}
-            {/* Paired Amygdalae at anterior hippocampal tips */}
-            <mesh position={[-0.028, 0.718, 0.02]}>
-              <sphereGeometry args={[0.0075, 14, 12]} />
-              <meshStandardMaterial {...materialProps} color="#C85A4B" />
-            </mesh>
-            <mesh position={[0.028, 0.718, 0.02]}>
-              <sphereGeometry args={[0.0075, 14, 12]} />
-              <meshStandardMaterial {...materialProps} color="#C85A4B" />
-            </mesh>
-          </group>
-        )}
-      </InteractiveStructure>
+            )}
+          </InteractiveStructure>
 
-      {/* 7. Lateral Ventricles & CSF System (Paired C-shaped CSF cavities + 3rd ventricle) */}
-      <InteractiveStructure
-        id="lateral-ventricles"
-        baseColor="#38BDF8"
-        systemOpacity={opacity}
-        roughness={0.22}
-        emissiveTint="#0EA5E9"
-      >
-        {({ materialProps }) => (
-          <group>
-            {ventricleGeos.map((geo, idx) => (
-              <mesh key={idx} geometry={geo}>
-                <meshStandardMaterial {...materialProps} />
-              </mesh>
-            ))}
-            {/* Midline Third Ventricle + Cerebral Aqueduct */}
-            <mesh position={[0, 0.742, -0.004]} scale={[0.45, 1.15, 1.35]}>
-              <sphereGeometry args={[0.011, 14, 12]} />
-              <meshStandardMaterial {...materialProps} />
-            </mesh>
-          </group>
-        )}
-      </InteractiveStructure>
+          <InteractiveStructure
+            id="hippocampus"
+            baseColor="#E07A5F"
+            systemOpacity={opacity}
+            roughness={0.38}
+            emissiveTint="#FB7185"
+          >
+            {({ materialProps }) => (
+              <group>
+                {hippocampusGeos.map((geo, idx) => (
+                  <mesh key={idx} geometry={geo}>
+                    <meshStandardMaterial {...materialProps} />
+                  </mesh>
+                ))}
+                <mesh position={[-0.028, 0.718, 0.02]}>
+                  <sphereGeometry args={[0.0075, 14, 12]} />
+                  <meshStandardMaterial {...materialProps} color="#C85A4B" />
+                </mesh>
+                <mesh position={[0.028, 0.718, 0.02]}>
+                  <sphereGeometry args={[0.0075, 14, 12]} />
+                  <meshStandardMaterial {...materialProps} color="#C85A4B" />
+                </mesh>
+              </group>
+            )}
+          </InteractiveStructure>
+
+          <InteractiveStructure
+            id="lateral-ventricles"
+            baseColor="#38BDF8"
+            systemOpacity={opacity}
+            roughness={0.22}
+            emissiveTint="#0EA5E9"
+          >
+            {({ materialProps }) => (
+              <group>
+                {ventricleGeos.map((geo, idx) => (
+                  <mesh key={idx} geometry={geo}>
+                    <meshStandardMaterial {...materialProps} />
+                  </mesh>
+                ))}
+                <mesh position={[0, 0.742, -0.004]} scale={[0.45, 1.15, 1.35]}>
+                  <sphereGeometry args={[0.011, 14, 12]} />
+                  <meshStandardMaterial {...materialProps} />
+                </mesh>
+              </group>
+            )}
+          </InteractiveStructure>
+        </>
+      )}
 
       {/* 8. Cerebellum (Foliated paired hemispheres + vermis) */}
       <InteractiveStructure

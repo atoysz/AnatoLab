@@ -1,16 +1,23 @@
+import { useMemo, useState } from 'react';
 import {
+  Brain,
   Camera,
+  ChevronDown,
   ChevronLeft,
   Eye,
   EyeOff,
   Layers,
-  Sparkles,
+  RotateCcw,
   User,
 } from 'lucide-react';
 import {
   BODY_SYSTEMS,
   CAMERA_PRESET_LIST,
 } from '../../data/systemsRegistry';
+import {
+  NEURO_SUBLAYERS,
+  type HemisphereFilter,
+} from '../../data/brainManifest';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 
 export function SystemLayerDock() {
@@ -20,16 +27,42 @@ export function SystemLayerDock() {
   const viewPreset = useAnatoLabStore((s) => s.viewPreset);
   const leftDockOpen = useAnatoLabStore((s) => s.leftDockOpen);
 
+  const brainManifest = useAnatoLabStore((s) => s.brainManifest);
+  const neuroSubLayers = useAnatoLabStore((s) => s.neuroSubLayers);
+  const hemisphereFilter = useAnatoLabStore((s) => s.hemisphereFilter);
+  const cortexOpacity = useAnatoLabStore((s) => s.cortexOpacity);
+
   const toggleSystem = useAnatoLabStore((s) => s.toggleSystem);
   const setSystemOpacity = useAnatoLabStore((s) => s.setSystemOpacity);
   const toggleMannequin = useAnatoLabStore((s) => s.toggleMannequin);
   const setMannequinOpacity = useAnatoLabStore((s) => s.setMannequinOpacity);
   const showAllSystems = useAnatoLabStore((s) => s.showAllSystems);
-  const focusCnsPreset = useAnatoLabStore((s) => s.focusCnsPreset);
+  const resetDefaultLayers = useAnatoLabStore((s) => s.resetDefaultLayers);
   const setViewPreset = useAnatoLabStore((s) => s.setViewPreset);
   const setLeftDockOpen = useAnatoLabStore((s) => s.setLeftDockOpen);
 
+  const toggleNeuroSubLayer = useAnatoLabStore((s) => s.toggleNeuroSubLayer);
+  const setHemisphereFilter = useAnatoLabStore((s) => s.setHemisphereFilter);
+  const setCortexOpacity = useAnatoLabStore((s) => s.setCortexOpacity);
+  const peelCortexPreset = useAnatoLabStore((s) => s.peelCortexPreset);
+  const resetNeuroSubLayers = useAnatoLabStore((s) => s.resetNeuroSubLayers);
+
+  // Collapsed by default so all 7 body systems share equal visual priority in the dock
+  const [neuroExpanded, setNeuroExpanded] = useState(false);
+
+  const subLayerCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const def of NEURO_SUBLAYERS) {
+      counts[def.id] = brainManifest.filter((n) =>
+        def.rawCategories.includes(n.category)
+      ).length;
+    }
+    return counts;
+  }, [brainManifest]);
+
   const visibleCount = BODY_SYSTEMS.filter((s) => activeSystems[s.id]?.visible).length;
+  const nervousVisible = activeSystems.nervous?.visible;
+  const cortexPct = Math.round(cortexOpacity * 100);
 
   if (!leftDockOpen) {
     return (
@@ -53,7 +86,7 @@ export function SystemLayerDock() {
   return (
     <aside
       aria-label="Body Systems & Camera Presets"
-      className="pointer-events-none fixed top-[108px] bottom-20 left-3 z-20 flex w-[276px] flex-col sm:top-[76px] sm:left-4 sm:w-[292px]"
+      className="pointer-events-none fixed top-[108px] bottom-20 left-3 z-20 flex w-[282px] flex-col sm:top-[76px] sm:left-4 sm:w-[300px]"
     >
       <div className="anatolab-glass pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl">
         {/* Dock Header */}
@@ -84,23 +117,23 @@ export function SystemLayerDock() {
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
-              onClick={focusCnsPreset}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-500/18 dark:text-amber-300"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              CNS Focus
-            </button>
-            <button
-              type="button"
               onClick={showAllSystems}
               className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4F86E8]/25 bg-[#4F86E8]/10 px-2.5 py-1.5 text-[11px] font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8]/18 dark:text-blue-300"
             >
               <Eye className="h-3.5 w-3.5" />
               All Systems
             </button>
+            <button
+              type="button"
+              onClick={resetDefaultLayers}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/75 dark:text-slate-200 dark:hover:border-[#4F86E8]/50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Layers
+            </button>
           </div>
 
-          {/* 7 Body Systems with 0%–100% Virtual Dissection Opacity Sliders */}
+          {/* 7 Body Systems in Standard Anatomical Order with Equal Visual Priority */}
           <div className="space-y-1.5">
             {BODY_SYSTEMS.map((sys) => {
               const layer = activeSystems[sys.id];
@@ -168,6 +201,139 @@ export function SystemLayerDock() {
                 </div>
               );
             })}
+
+            {/* Optional Brain Sub-Layers Accordion (collapsed by default) */}
+            {nervousVisible && (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 dark:border-blue-300/15 dark:bg-[#112444]/55">
+                <button
+                  type="button"
+                  onClick={() => setNeuroExpanded((prev) => !prev)}
+                  className="flex w-full items-center justify-between gap-2 text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Brain className="h-3.5 w-3.5 text-[#4F86E8]" />
+                    <span className="font-display text-[11px] font-bold tracking-wide text-slate-700 uppercase dark:text-slate-200">
+                      Brain Sub-Layers
+                    </span>
+                    {brainManifest.length > 0 && (
+                      <span className="rounded-md bg-[#4F86E8]/12 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#3B73D9] dark:text-blue-200">
+                        {brainManifest.length}
+                      </span>
+                    )}
+                  </div>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                      neuroExpanded ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {neuroExpanded && (
+                  <div className="mt-2.5 space-y-2.5">
+                    {/* Hemisphere Toggle: Both | Left | Right */}
+                    <div>
+                      <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        <span>Hemisphere</span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={peelCortexPreset}
+                            className="font-semibold text-[#4F86E8] hover:underline dark:text-blue-300"
+                          >
+                            Peel Cortex
+                          </button>
+                          <button
+                            type="button"
+                            onClick={resetNeuroSubLayers}
+                            title="Reset neuro sub-layers"
+                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-200/70 p-0.5 dark:bg-[#091529]">
+                        {(['both', 'left', 'right'] as HemisphereFilter[]).map((hemi) => (
+                          <button
+                            key={hemi}
+                            type="button"
+                            onClick={() => setHemisphereFilter(hemi)}
+                            className={`rounded-md py-1 text-[10px] font-bold capitalize transition ${
+                              hemisphereFilter === hemi
+                                ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+                            }`}
+                          >
+                            {hemi}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Cortex Opacity Peel Slider */}
+                    <div>
+                      <div className="mb-1 flex items-center justify-between text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                        <span>Cortex Opacity</span>
+                        <span className="font-mono text-[10px]">{cortexPct}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={cortexPct}
+                        aria-label={`Cortex opacity (${cortexPct}%)`}
+                        onChange={(e) => setCortexOpacity(Number(e.target.value) / 100)}
+                        className="anatolab-slider w-full"
+                      />
+                    </div>
+
+                    {/* 9 Granular Neuro Sub-Layer Toggles */}
+                    <div className="space-y-1">
+                      {NEURO_SUBLAYERS.map((sub) => {
+                        const on = neuroSubLayers[sub.id];
+                        const count = subLayerCounts[sub.id];
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => toggleNeuroSubLayer(sub.id)}
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] transition ${
+                              on
+                                ? 'bg-white/85 font-semibold text-slate-800 shadow-2xs dark:bg-[#0D1E3A] dark:text-slate-100'
+                                : 'bg-transparent font-medium text-slate-400 hover:bg-white/40 dark:text-slate-500 dark:hover:bg-white/5'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                                style={{
+                                  backgroundColor: sub.color,
+                                  opacity: on ? 1 : 0.3,
+                                }}
+                              />
+                              <span className="truncate">{sub.label}</span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {count > 0 && (
+                                <span className="font-mono text-[9px] text-slate-400 dark:text-slate-500">
+                                  {count}
+                                </span>
+                              )}
+                              {on ? (
+                                <Eye className="h-3 w-3 text-[#4F86E8]" />
+                              ) : (
+                                <EyeOff className="h-3 w-3 text-slate-400" />
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Outer Body Silhouette Toggle + 0%–100% Opacity Slider */}
             <div className="rounded-xl border border-dashed border-slate-200/90 px-2.5 py-2 dark:border-blue-300/15">

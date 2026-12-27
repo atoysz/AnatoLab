@@ -173,6 +173,7 @@ export function GLBSystemLoader({
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
   const submitOspeFindClick = useAnatoLabStore((s) => s.submitOspeFindClick);
   const selectGlbMesh = useAnatoLabStore((s) => s.selectGlbMesh);
+  const openPendingPinDrop = useAnatoLabStore((s) => s.openPendingPinDrop);
   const setHoveredId = useAnatoLabStore((s) => s.setHoveredId);
   const setHoveredMesh = useAnatoLabStore((s) => s.setHoveredMesh);
   const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
@@ -423,6 +424,11 @@ export function GLBSystemLoader({
     e.stopPropagation();
     const meta = prepared.metaByUuid.get(e.object.uuid);
     if (!meta) return;
+
+    if (useAnatoLabStore.getState().dropPinMode) {
+      openPendingPinDrop([e.point.x, e.point.y, e.point.z], meta.displayName);
+      return;
+    }
 
     // Unified high-detail Nervous/Brain GLB -> map clicked 3D surface point to CNS anatomical region
     if (mode === 'system' && systemId === 'nervous' && prepared.isUnifiedSingleMesh) {

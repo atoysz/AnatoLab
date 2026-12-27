@@ -1,0 +1,587 @@
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+import type { BodySystemId } from '../../data/systemsRegistry';
+import { parseZAnatomyMeshName } from '../../data/zAnatomyParser';
+import { matchMeshToCatalog } from '../../data/meshMatcher';
+import {
+  useAnatoLabStore,
+  type DiscoveredSystemMesh,
+} from '../../store/useAnatoLabStore';
+import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
+import { GLBErrorBoundary } from './GLBSystemLoader';
+
+const DRACO_DECODER_PATH = '/draco/';
+
+/**
+ * Shared Z-Anatomy Full-Body Coordinate Frame:
+ * Z-Anatomy models stand upright (+Y up, +Z anterior, +X anatomical left) with feet at Y = 0
+ * and brain cortex center at Y ≈ 1.6407. Translating by [0, -0.872, 0.012] at scale 1.0 places
+ * feet directly on our Y = -0.878 studio floor and aligns Skeletal, Muscular, Cardiovascular,
+ * Respiratory, Digestive, Urinary, and Nervous/Brain systems with sub-millimeter registration.
+ */
+export const Z_ANATOMY_WORLD_OFFSET: [number, number, number] = [0, -0.872, 0.012];
+export const Z_ANATOMY_WORLD_SCALE = 1.0;
+
+// Module-level probe cache so each system's .glb path is checked at most once per session
+const glbProbeCache = new Map<string, boolean>();
+
+async function checkGlbExists(glbPath: string): Promise<boolean> {
+  if (glbProbeCache.has(glbPath)) {
+    return glbProbeCache.get(glbPath)!;
+  }
+
+  try {
+    const res = await fetch(glbPath, { method: 'HEAD', cache: 'no-cache' });
+    const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+    const contentLength = Number(res.headers.get('content-length') ?? '0');
+
+    // Guard against Vite/Nginx SPA HTML fallback returning 200 text/html for missing files
+    const isValidBinary =
+      res.ok &&
+      !contentType.includes('text/html') &&
+      !contentType.includes('text/plain') &&
+      (contentLength === 0 || contentLength > 512);
+
+    glbProbeCache.set(glbPath, isValidBinary);
+    return isValidBinary;
+  } catch {
+    glbProbeCache.set(glbPath, false);
+    return false;
+  }
+}
+
+/**
+ * Detects Z-Anatomy Unity helper gizmos (Cross Section planes, .j/.i label markers,
+ * and .o/.e origin-insertion decal patches) so only clean anatomical geometry renders.
+ */
+function isZAnatomyHelperMesh(obj: THREE.Object3D): boolean {
+  let curr: THREE.Object3D | null = obj;
+  while (curr) {
+    const n = (curr.name || '').trim();
+    if (
+      /^Cross\s*Section/i.test(n) ||
+      /\.(j|i)$/i.test(n) ||
+      /\.[oe]\d*[lr]$/i.test(n)
+    ) {
+      return true;
+    }
+    curr = curr.parent;
+  }
+  return false;
+}
+
+/**
+ * Applies authentic medical-atlas anatomical color tinting to FBX2glTF materials
+ * that exported with Unity's default neutral white/gray fallback shader.
+ */
+function applyAnatomicalTint(
+  mat: THREE.Material,
+  systemId: BodySystemId,
+  rawName: string
+): void {
+  if (!('color' in mat) || !(mat.color instanceof THREE.Color)) return;
+  const c = mat.color;
+  // Only re-tint neutral/uncolored FBX fallback materials (r≈g≈b and bright/mid gray)
+  const isNeutral =
+    Math.abs(c.r - c.g) < 0.08 && Math.abs(c.g - c.b) < 0.08 && Math.abs(c.r - c.b) < 0.08;
+  if (!isNeutral) return;
+
+  const lower = rawName.toLowerCase();
+
+  if (systemId === 'skeletal') {
+    c.set('#EBE3D4');
+    if ('roughness' in mat) (mat as THREE.MeshStandardMaterial).roughness = 0.56;
+  } else if (systemId === 'cardiovascular') {
+    if (/(vein|vena|venous|sinus|jugular|saphenous|azygos|plexus)/i.test(lower)) {
+      c.set('#2563EB');
+    } else if (/(heart|pericard|atrium|ventricle|myocard)/i.test(lower)) {
+      c.set('#B91C1C');
+    } else {
+      c.set('#DC2626');
+    }
+    if ('roughness' in mat) (mat as THREE.MeshStandardMaterial).roughness = 0.36;
+  } else if (systemId === 'muscular') {
+    if (/(fascia|tendon|sheath|bursa|aponeurosis|ligament|retinaculum)/i.test(lower)) {
+      c.set('#DFD5C7');
+    } else {
+      c.set('#B84A46');
+    }
+    if ('roughness' in mat) (mat as THREE.MeshStandardMaterial).roughness = 0.58;
+  } else if (systemId === 'respiratory') {
+    c.set(/trachea|bronch|larynx|cartilage/i.test(lower) ? '#D8C7B8' : '#E598A8');
+  } else if (systemId === 'digestive') {
+    c.set(/liver|hepar/i.test(lower) ? '#8E4332' : /gallbladder/i.test(lower) ? '#4F7F4E' : '#CC886D');
+  } else if (systemId === 'urinary') {
+    c.set(/ureter|bladder/i.test(lower) ? '#D2A77D' : '#8A4436');
+  }
+}
+
+interface MeshRecord {
+  key: string;
+  mesh: THREE.Mesh;
+  info: DiscoveredSystemMesh;
+  clonedMaterials: THREE.Material[];
+  hasNegativeScale: boolean;
+}
+
+interface FullBodyGLBModelProps {
+  systemId: BodySystemId;
+  glbPath: string;
+  opacity: number;
+}
+
+function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps) {
+  const gltf = useGLTF(glbPath, DRACO_DECODER_PATH);
+  const groupRef = useRef<THREE.Group>(null);
+
+  const appMode = useAnatoLabStore((s) => s.mode);
+  const ospe = useAnatoLabStore((s) => s.ospe);
+  const selectedId = useAnatoLabStore((s) => s.selectedId);
+  const selectedBrainNodeId = useAnatoLabStore((s) => s.selectedBrainNodeId);
+  const selectedSystemMesh = useAnatoLabStore((s) => s.selectedSystemMesh);
+  const hoveredSystemMesh = useAnatoLabStore((s) => s.hoveredSystemMesh);
+  const isolatedId = useAnatoLabStore((s) => s.isolatedId);
+  const fadeOthersMode = useAnatoLabStore((s) => s.fadeOthersMode);
+  const hiddenMeshKeys = useAnatoLabStore((s) => s.hiddenMeshKeys);
+  const xrayMode = useAnatoLabStore((s) => s.xrayMode);
+  const slicerMode = useAnatoLabStore((s) => s.slicerMode);
+  const systemMeshFocusNonce = useAnatoLabStore((s) => s.systemMeshFocusNonce);
+
+  const registerSystemMeshes = useAnatoLabStore((s) => s.registerSystemMeshes);
+  const selectSystemMesh = useAnatoLabStore((s) => s.selectSystemMesh);
+  const setHoveredSystemMesh = useAnatoLabStore((s) => s.setHoveredSystemMesh);
+  const submitOspeFindClick = useAnatoLabStore((s) => s.submitOspeFindClick);
+  const openPendingPinDrop = useAnatoLabStore((s) => s.openPendingPinDrop);
+  const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
+
+  // Clone scene, parse all Z-Anatomy mesh names, and compute shared anatomical frame registration
+  const prepared = useMemo(() => {
+    const root = gltf.scene.clone(true);
+    const recordsByUuid = new Map<string, MeshRecord>();
+    const recordsByKey = new Map<string, MeshRecord>();
+    const discovered: DiscoveredSystemMesh[] = [];
+
+    let idx = 0;
+    root.updateMatrixWorld(true);
+    const realAnatomyBox = new THREE.Box3();
+
+    root.traverse((obj) => {
+      // Hide Z-Anatomy Unity leader lines / line gizmos / helper meshes
+      if (
+        obj instanceof THREE.Line ||
+        obj instanceof THREE.LineSegments ||
+        obj instanceof THREE.Points
+      ) {
+        obj.visible = false;
+        return;
+      }
+
+      if (!(obj instanceof THREE.Mesh)) return;
+
+      // Hide non-anatomical Z-Anatomy Unity gizmos, label anchors & decal patches
+      if (isZAnatomyHelperMesh(obj)) {
+        obj.visible = false;
+        return;
+      }
+
+      idx += 1;
+
+      const extras =
+        obj.userData && 'bx_label' in obj.userData
+          ? obj.userData
+          : obj.parent?.userData && 'bx_label' in obj.parent.userData
+            ? obj.parent.userData
+            : {};
+
+      const rawName =
+        (typeof extras.bx_label === 'string' && extras.bx_label) ||
+        obj.name ||
+        obj.parent?.name ||
+        `${systemId}_mesh_${idx}`;
+
+      const parsed = parseZAnatomyMeshName(rawName, idx);
+      const matchedCatalogId = matchMeshToCatalog(parsed.label, systemId);
+      const key = `glb:${systemId}:${idx}:${rawName}`;
+
+      const origList = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const clonedList = origList.map((m) => {
+        const cloned = m.clone();
+        applyAnatomicalTint(cloned, systemId, rawName);
+        return cloned;
+      });
+      obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0];
+
+      const hasNegativeScale = obj.matrixWorld.determinant() < 0;
+      const meshBox = new THREE.Box3().setFromObject(obj);
+      if (!meshBox.isEmpty()) {
+        realAnatomyBox.union(meshBox);
+      }
+
+      const info: DiscoveredSystemMesh = {
+        key,
+        systemId,
+        rawName,
+        label: parsed.label,
+        baseName: parsed.baseName,
+        side: parsed.side,
+        matchedCatalogId,
+      };
+
+      const record: MeshRecord = {
+        key,
+        mesh: obj,
+        info,
+        clonedMaterials: clonedList,
+        hasNegativeScale,
+      };
+
+      recordsByUuid.set(obj.uuid, record);
+      recordsByKey.set(key, record);
+      discovered.push(info);
+    });
+
+    // Align into shared Z-Anatomy full-body coordinate frame (upright, feet at Y=0 -> world Y=-0.872)
+    const box = realAnatomyBox.isEmpty()
+      ? new THREE.Box3().setFromObject(root)
+      : realAnatomyBox;
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
+
+    // Detect standard Z-Anatomy meter coordinates (feet near 0, standing up to ~1.75m)
+    const isZAnatomyMeterFrame =
+      box.min.y >= -0.25 && box.max.y <= 2.2 && box.max.y >= 0.45;
+
+    let position: [number, number, number] = Z_ANATOMY_WORLD_OFFSET;
+    let scale = Z_ANATOMY_WORLD_SCALE;
+
+    if (!isZAnatomyMeterFrame && !box.isEmpty()) {
+      const maxDim = Math.max(size.x, size.y, size.z, 0.0001);
+      scale = 1.65 / maxDim;
+      position = [
+        -center.x * scale,
+        -box.min.y * scale - 0.872,
+        -center.z * scale + 0.012,
+      ];
+    }
+
+    return {
+      root,
+      recordsByUuid,
+      recordsByKey,
+      discovered,
+      position,
+      scale,
+    };
+  }, [gltf.scene, systemId]);
+
+  // Publish discovered bones/muscles/vessels to store for Top Search & AI Tutor
+  useEffect(() => {
+    registerSystemMeshes(systemId, prepared.discovered);
+  }, [systemId, prepared.discovered, registerSystemMeshes]);
+
+  // Clean up cloned materials on unmount
+  useEffect(() => {
+    return () => {
+      prepared.recordsByUuid.forEach((rec) => {
+        rec.clonedMaterials.forEach((m) => m.dispose());
+      });
+    };
+  }, [prepared]);
+
+  // Smoothly fly camera to exact mesh bounding box when selected via Top Search
+  useEffect(() => {
+    if (systemMeshFocusNonce === 0 || !selectedSystemMesh) return;
+    if (selectedSystemMesh.systemId !== systemId) return;
+
+    const rec = prepared.recordsByKey.get(selectedSystemMesh.key);
+    if (!rec || !groupRef.current) return;
+
+    groupRef.current.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(rec.mesh);
+    if (box.isEmpty()) return;
+
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    box.getCenter(center);
+    box.getSize(size);
+    const radius = Math.max(size.x, size.y, size.z, 0.06);
+    const dist = THREE.MathUtils.clamp(radius * 2.6, 0.3, 1.15);
+    const sideSign = rec.info.side === 'right' ? -1 : 1;
+
+    flyCameraTo(
+      [center.x + sideSign * dist * 0.5, center.y + dist * 0.2, center.z + dist * 0.9],
+      [center.x, center.y, center.z]
+    );
+  }, [systemMeshFocusNonce, selectedSystemMesh, systemId, prepared, flyCameraTo]);
+
+  // Synchronize Fade Others, Hide Selected, X-Ray, Isolate, OSPE, Hover & Cutaway Slicer
+  useEffect(() => {
+    const clipPlanes = slicerMode !== 'off' ? ACTIVE_CLIP_PLANES : EMPTY_CLIP_PLANES;
+    const isSlicing = slicerMode !== 'off';
+    const hiddenSet = new Set(hiddenMeshKeys);
+
+    const isOspeActive = appMode === 'ospe' && ospe.phase === 'active';
+    const currentOspeQ = isOspeActive ? ospe.questions[ospe.currentIndex] : null;
+    const ospeFeedback = isOspeActive ? ospe.currentFeedback : null;
+
+    const hasAnyFadeTarget =
+      fadeOthersMode &&
+      Boolean(selectedSystemMesh || selectedId || selectedBrainNodeId !== null);
+
+    prepared.recordsByUuid.forEach((rec) => {
+      const { mesh, info, clonedMaterials } = rec;
+
+      const isHidden =
+        hiddenSet.has(info.key) ||
+        (Boolean(info.matchedCatalogId) && hiddenSet.has(`catalog:${info.matchedCatalogId}`));
+
+      const isSelectedExact = !isOspeActive && selectedSystemMesh?.key === info.key;
+      const isSelectedCatalog =
+        !isOspeActive &&
+        !selectedSystemMesh &&
+        selectedBrainNodeId === null &&
+        Boolean(selectedId) &&
+        info.matchedCatalogId === selectedId;
+      const isSelected = isSelectedExact || isSelectedCatalog;
+      const isHovered = hoveredSystemMesh?.key === info.key;
+
+      const isOspeCorrect = Boolean(
+        ospeFeedback && info.matchedCatalogId === ospeFeedback.targetId
+      );
+      const isOspeWrong = Boolean(
+        ospeFeedback &&
+          !ospeFeedback.correct &&
+          info.matchedCatalogId === ospeFeedback.chosenId &&
+          info.matchedCatalogId !== ospeFeedback.targetId
+      );
+      const isOspePinned = Boolean(
+        isOspeActive &&
+          ospe.drillMode === 'pinned-sbaq' &&
+          !ospeFeedback &&
+          currentOspeQ &&
+          info.matchedCatalogId === currentOspeQ.structureId
+      );
+
+      const isIsolatedOther = Boolean(
+        !isOspeActive &&
+          isolatedId &&
+          info.matchedCatalogId !== isolatedId &&
+          !isSelectedExact
+      );
+
+      let effOpacity = opacity;
+      if (isHidden || isIsolatedOther) {
+        effOpacity = 0;
+      } else if (hasAnyFadeTarget) {
+        effOpacity = isSelected ? 1 : 0.15;
+      } else {
+        if (xrayMode && !isSelected && !isOspeCorrect && !isOspePinned) {
+          effOpacity = Math.min(effOpacity, 0.22);
+        }
+        if (isSelected || isHovered || isOspeCorrect || isOspeWrong || isOspePinned) {
+          effOpacity = Math.max(effOpacity, Math.min(1, opacity + 0.16));
+        }
+      }
+
+      mesh.visible = effOpacity > 0.01;
+      const isTransparent = effOpacity < 0.99;
+
+      for (const mat of clonedMaterials) {
+        mat.transparent = isTransparent;
+        mat.opacity = effOpacity;
+        mat.depthWrite = !isTransparent;
+        mat.clippingPlanes = clipPlanes;
+        mat.clipShadows = isSlicing;
+        // DoubleSide ensures mirrored bilateral Z-Anatomy meshes (negative scale determinant) & cutaway slices never appear inside-out
+        mat.side = isSlicing || rec.hasNegativeScale ? THREE.DoubleSide : THREE.FrontSide;
+
+        if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (isOspeCorrect) {
+            std.emissive.set('#10B981');
+            std.emissiveIntensity = 0.62;
+          } else if (isOspeWrong) {
+            std.emissive.set('#EF4444');
+            std.emissiveIntensity = 0.62;
+          } else if (isOspePinned) {
+            std.emissive.set('#4F86E8');
+            std.emissiveIntensity = 0.48;
+          } else if (isSelected) {
+            std.emissive.set('#4F86E8');
+            std.emissiveIntensity = 0.48;
+          } else if (isHovered) {
+            std.emissive.set('#60A5FA');
+            std.emissiveIntensity = 0.32;
+          } else {
+            std.emissive.set('#000000');
+            std.emissiveIntensity = 0;
+          }
+        }
+        mat.needsUpdate = true;
+      }
+    });
+  }, [
+    prepared,
+    opacity,
+    fadeOthersMode,
+    hiddenMeshKeys,
+    xrayMode,
+    slicerMode,
+    appMode,
+    ospe,
+    selectedId,
+    selectedBrainNodeId,
+    selectedSystemMesh,
+    hoveredSystemMesh,
+    isolatedId,
+  ]);
+
+  const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
+    if (!(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    e.stopPropagation();
+    const rec = prepared.recordsByUuid.get(e.object.uuid);
+    if (!rec) return;
+    setHoveredSystemMesh(rec.info);
+    if (typeof document !== 'undefined') {
+      document.body.style.cursor = useAnatoLabStore.getState().dropPinMode
+        ? 'crosshair'
+        : 'pointer';
+    }
+  };
+
+  const handlePointerOut = (e: ThreeEvent<PointerEvent>) => {
+    if (!(e.object instanceof THREE.Mesh)) return;
+    e.stopPropagation();
+    const rec = prepared.recordsByUuid.get(e.object.uuid);
+    if (rec && useAnatoLabStore.getState().hoveredSystemMesh?.key === rec.info.key) {
+      setHoveredSystemMesh(null);
+    }
+    if (typeof document !== 'undefined') {
+      document.body.style.cursor = 'auto';
+    }
+  };
+
+  const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (!(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    e.stopPropagation();
+    const rec = prepared.recordsByUuid.get(e.object.uuid);
+    if (!rec) return;
+
+    const state = useAnatoLabStore.getState();
+
+    // 1. Drop Pin Mode
+    if (state.dropPinMode) {
+      openPendingPinDrop([e.point.x, e.point.y, e.point.z], rec.info.label);
+      return;
+    }
+
+    // 2. Active OSPE Find-It-in-3D
+    if (state.mode === 'ospe' && state.ospe.phase === 'active') {
+      if (state.ospe.drillMode === 'find-3d' && rec.info.matchedCatalogId) {
+        submitOspeFindClick(rec.info.matchedCatalogId);
+      }
+      return;
+    }
+
+    // 3. Explore Mode -> Focus camera smoothly on clicked bone/muscle/vessel
+    const meshBox = new THREE.Box3().setFromObject(e.object);
+    const center = new THREE.Vector3();
+    const size = new THREE.Vector3();
+    meshBox.getCenter(center);
+    meshBox.getSize(size);
+    const radius = Math.max(size.x, size.y, size.z, 0.06);
+    const dist = THREE.MathUtils.clamp(radius * 2.6, 0.3, 1.15);
+    const sideSign = rec.info.side === 'right' ? -1 : 1;
+
+    selectSystemMesh(rec.info, {
+      focusTarget: [center.x, center.y, center.z],
+      focusPosition: [
+        center.x + sideSign * dist * 0.5,
+        center.y + dist * 0.2,
+        center.z + dist * 0.9,
+      ],
+    });
+  };
+
+  return (
+    <group
+      ref={groupRef}
+      name={`fullbody-glb-${systemId}`}
+      position={prepared.position}
+      scale={[prepared.scale, prepared.scale, prepared.scale]}
+      onPointerOver={handlePointerOver}
+      onPointerOut={handlePointerOut}
+      onClick={handleClick}
+    >
+      <primitive object={prepared.root} />
+    </group>
+  );
+}
+
+export interface FullBodyGLBLoaderProps {
+  systemId: BodySystemId;
+  glbPath?: string;
+  opacity: number;
+  fallback: ReactNode;
+}
+
+/**
+ * Unified Full-Body Z-Anatomy `.glb` Loader.
+ * Lazily checks via HEAD whether `/models/<system>.glb` exists in `public/models/`.
+ * If present, loads it with Draco decoding (`/draco/`) inside `<Suspense>` + Error Boundary;
+ * otherwise seamlessly renders the built-in 3D starter assembly with zero crashes.
+ */
+export function FullBodyGLBLoader({
+  systemId,
+  glbPath,
+  opacity,
+  fallback,
+}: FullBodyGLBLoaderProps) {
+  const [status, setStatus] = useState<'checking' | 'ready' | 'fallback'>(() => {
+    if (!glbPath) return 'fallback';
+    const cached = glbProbeCache.get(glbPath);
+    if (cached === true) return 'ready';
+    if (cached === false) return 'fallback';
+    return 'checking';
+  });
+
+  useEffect(() => {
+    if (!glbPath) {
+      setStatus('fallback');
+      return;
+    }
+
+    const cached = glbProbeCache.get(glbPath);
+    if (cached !== undefined) {
+      setStatus(cached ? 'ready' : 'fallback');
+      return;
+    }
+
+    let cancelled = false;
+    checkGlbExists(glbPath).then((exists) => {
+      if (!cancelled) {
+        setStatus(exists ? 'ready' : 'fallback');
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [glbPath]);
+
+  if (status !== 'ready' || !glbPath) {
+    return <>{fallback}</>;
+  }
+
+  return (
+    <GLBErrorBoundary resetKey={glbPath} fallback={fallback}>
+      <Suspense fallback={fallback}>
+        <FullBodyGLBModel systemId={systemId} glbPath={glbPath} opacity={opacity} />
+      </Suspense>
+    </GLBErrorBoundary>
+  );
+}

@@ -18,7 +18,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
-import { BODY_SYSTEM_MAP } from '../../data/systemsRegistry';
+import { BODY_SYSTEM_MAP, BODY_SYSTEMS } from '../../data/systemsRegistry';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 
 function formatClock(totalSeconds: number): string {
@@ -174,8 +174,8 @@ export function OspeSpotter() {
                       Pinned Spotter (SBAQ)
                     </div>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      Camera flies to a numbered 3D pin (auto X-Ray for deep CNS) with a 4-option
-                      MBBS clinical question.
+                      Camera flies to a numbered 3D pin (auto X-Ray for deep structures) with a
+                      4-option MBBS clinical question.
                     </p>
                   </div>
                 </button>
@@ -187,29 +187,39 @@ export function OspeSpotter() {
               <div className="text-[11px] font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                 2. System Scope
               </div>
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100/85 p-1 dark:bg-[#0B172B]/85">
-                <button
-                  type="button"
-                  onClick={() => setOspeConfig({ systemFilter: 'cns' })}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                    ospe.systemFilter === 'cns'
-                      ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  CNS / Brain Focus
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOspeConfig({ systemFilter: 'all' })}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
-                    ospe.systemFilter === 'all'
-                      ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
-                  All Systems
-                </button>
+              <button
+                type="button"
+                onClick={() => setOspeConfig({ systemFilter: 'all' })}
+                className={`w-full rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                  ospe.systemFilter === 'all'
+                    ? 'bg-[#4F86E8] text-white shadow-xs'
+                    : 'border border-slate-200/80 bg-white/75 text-slate-700 hover:border-[#4F86E8]/40 dark:border-blue-300/15 dark:bg-[#0D1D37]/75 dark:text-slate-200'
+                }`}
+              >
+                All Body Systems
+              </button>
+              <div className="flex flex-wrap gap-1.5">
+                {BODY_SYSTEMS.map((sys) => {
+                  const active = ospe.systemFilter === sys.id;
+                  return (
+                    <button
+                      key={sys.id}
+                      type="button"
+                      onClick={() => setOspeConfig({ systemFilter: sys.id })}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                        active
+                          ? 'border-[#4F86E8] bg-[#4F86E8] text-white shadow-xs'
+                          : 'border-slate-200/85 bg-white/80 text-slate-700 hover:border-[#4F86E8]/45 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1D37]/80 dark:text-slate-200 dark:hover:border-[#4F86E8]/60'
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 rounded-full"
+                        style={{ backgroundColor: active ? '#FFFFFF' : sys.color }}
+                      />
+                      <span>{sys.shortName}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -579,7 +589,9 @@ export function OspeSpotter() {
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {ospe.drillMode === 'find-3d' ? 'Find It in 3D' : 'Pinned Spotter (SBAQ)'} ·{' '}
-                {ospe.systemFilter === 'cns' ? 'CNS Focus' : 'All Systems'}
+                {ospe.systemFilter === 'all'
+                  ? 'All Body Systems'
+                  : BODY_SYSTEM_MAP[ospe.systemFilter].name}
               </p>
             </div>
           </div>

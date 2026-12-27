@@ -11,8 +11,40 @@ import {
   X,
 } from 'lucide-react';
 import { ANATOMY_CATALOG } from '../../data/anatomyCatalog';
+import { formatSideLabel, NEURO_SUBLAYERS, RAW_CAT_TO_SUBLAYER } from '../../data/brainManifest';
+import { matchMeshToCatalog } from '../../data/meshMatcher';
 import { BODY_SYSTEM_MAP } from '../../data/systemsRegistry';
-import { useAnatoLabStore } from '../../store/useAnatoLabStore';
+import { useAnatoLabStore, type DiscoveredSystemMesh } from '../../store/useAnatoLabStore';
+
+type SearchResultItem =
+  | {
+      kind: 'brain';
+      key: string;
+      nodeId: number;
+      title: string;
+      subtitle: string;
+      badge: string;
+      color: string;
+      matchedCatalogId: string | null;
+    }
+  | {
+      kind: 'system-mesh';
+      key: string;
+      mesh: DiscoveredSystemMesh;
+      title: string;
+      subtitle: string;
+      badge: string;
+      color: string;
+    }
+  | {
+      kind: 'catalog';
+      key: string;
+      structureId: string;
+      title: string;
+      subtitle: string;
+      badge: string;
+      color: string;
+    };
 
 export function TopBar() {
   const mode = useAnatoLabStore((s) => s.mode);
@@ -20,6 +52,10 @@ export function TopBar() {
   const theme = useAnatoLabStore((s) => s.theme);
   const toggleTheme = useAnatoLabStore((s) => s.toggleTheme);
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
+  const selectBrainNode = useAnatoLabStore((s) => s.selectBrainNode);
+  const selectSystemMesh = useAnatoLabStore((s) => s.selectSystemMesh);
+  const brainManifest = useAnatoLabStore((s) => s.brainManifest);
+  const discoveredSystemMeshes = useAnatoLabStore((s) => s.discoveredSystemMeshes);
   const localModel = useAnatoLabStore((s) => s.localModel);
   const loadLocalModel = useAnatoLabStore((s) => s.loadLocalModel);
   const exitLocalModel = useAnatoLabStore((s) => s.exitLocalModel);
@@ -30,18 +66,118 @@ export function TopBar() {
   const searchWrapRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const results = useMemo(() => {
+  const subLayerColorMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const def of NEURO_SUBLAYERS) {
+      m.set(def.id, def.color);
+    }
+    return m;
+  }, []);
+
+  const results = useMemo<SearchResultItem[]>(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ANATOMY_CATALOG.slice(0, 6);
-    return ANATOMY_CATALOG.filter(
+
+    if (!q) {
+      const featuredIds = [
+        'thoracic-cage',
+        'pectoralis-major',
+        'heart',
+        'right-lung',
+        'liver',
+        'right-kidney',
+        'frontal-lobe',
+      ];
+      return featuredIds
+        .map((id) => ANATOMY_CATALOG.find((c) => c.id === id))
+        .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        .map((item) => ({
+          kind: 'catalog' as const,
+          key: `cat-${item.id}`,
+          structureId: item.id,
+          title: item.name,
+          subtitle: item.latinName,
+          badge: BODY_SYSTEM_MAP[item.system].shortName,
+          color: BODY_SYSTEM_MAP[item.system].color,
+        }));
+    }
+
+    // 1. Search all 437 Z-Anatomy brain manifest structures (sulci, gyri, M2, vagus, thalamus, calcarine, etc.)
+    const brainMatches: SearchResultItem[] = brainManifest
+      .filter(
+        (n) =>
+          n.label.toLowerCase().includes(q) ||
+          n.name.toLowerCase().includes(q) ||
+          n.region.toLowerCase().includes(q) ||
+          n.category.toLowerCase().includes(q) ||
+          n.ta2.some((t) => t.toLowerCase().includes(q))
+      )
+      .sort((a, b) => {
+        const aStarts = a.label.toLowerCase().startsWith(q) ? 0 : 1;
+        const bStarts = b.label.toLowerCase().startsWith(q) ? 0 : 1;
+        if (aStarts !== bStarts) return aStarts - bStarts;
+        const aInLabel = a.label.toLowerCase().includes(q) ? 0 : 1;
+        const bInLabel = b.label.toLowerCase().includes(q) ? 0 : 1;
+        return aInLabel - bInLabel;
+      })
+      .slice(0, 8)
+      .map((node) => {
+        const subId = RAW_CAT_TO_SUBLAYER[node.category];
+        return {
+          kind: 'brain' as const,
+          key: `brain-${node.id}`,
+          nodeId: node.id,
+          title: node.label,
+          subtitle: `${formatSideLabel(node.side)} · ${node.region}`,
+          badge: formatSideLabel(node.side),
+          color: subLayerColorMap.get(subId) ?? '#F59E0B',
+          matchedCatalogId:
+            matchMeshToCatalog(node.label, 'nervous') ??
+            matchMeshToCatalog(node.region, 'nervous'),
+        };
+      });
+
+    // 2. Search discovered full-body Z-Anatomy GLB bones, muscles, vessels & organs
+    const allSystemMeshes = Object.values(discoveredSystemMeshes).flat();
+    const systemMeshMatches: SearchResultItem[] = allSystemMeshes
+      .filter(
+        (m) =>
+          m.label.toLowerCase().includes(q) ||
+          m.baseName.toLowerCase().includes(q) ||
+          m.rawName.toLowerCase().includes(q)
+      )
+      .slice(0, 6)
+      .map((m) => ({
+        kind: 'system-mesh' as const,
+        key: `sysmesh-${m.key}`,
+        mesh: m,
+        title: m.label,
+        subtitle: `${BODY_SYSTEM_MAP[m.systemId].name} · Z-Anatomy`,
+        badge: BODY_SYSTEM_MAP[m.systemId].shortName,
+        color: BODY_SYSTEM_MAP[m.systemId].color,
+      }));
+
+    // 3. Search full-body MBBS catalog structures + clinical syndromes
+    const catalogMatches: SearchResultItem[] = ANATOMY_CATALOG.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
         item.latinName.toLowerCase().includes(q) ||
         item.region.toLowerCase().includes(q) ||
         BODY_SYSTEM_MAP[item.system].name.toLowerCase().includes(q) ||
         item.clinicalLesions.some((l) => l.title.toLowerCase().includes(q))
-    ).slice(0, 8);
-  }, [query]);
+    )
+      .slice(0, 5)
+      .map((item) => ({
+        kind: 'catalog' as const,
+        key: `cat-${item.id}`,
+        structureId: item.id,
+        title: item.name,
+        subtitle: item.latinName,
+        badge: BODY_SYSTEM_MAP[item.system].shortName,
+        color: BODY_SYSTEM_MAP[item.system].color,
+      }));
+
+    return [...brainMatches, ...systemMeshMatches, ...catalogMatches].slice(0, 12);
+  }, [query, brainManifest, discoveredSystemMeshes, subLayerColorMap]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -57,14 +193,23 @@ export function TopBar() {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, []);
 
-  const handleSelectResult = (id: string) => {
+  const handleSelectResult = (item: SearchResultItem) => {
     if (localModel) {
       exitLocalModel();
     }
     if (mode === 'ospe') {
       setMode('explore');
     }
-    selectStructure(id);
+    if (item.kind === 'brain') {
+      selectBrainNode(item.nodeId, {
+        matchedCatalogId: item.matchedCatalogId,
+        requestMeshFocus: true,
+      });
+    } else if (item.kind === 'system-mesh') {
+      selectSystemMesh(item.mesh, { requestMeshFocus: true });
+    } else {
+      selectStructure(item.structureId);
+    }
     setQuery('');
     setSearchFocused(false);
   };
@@ -110,7 +255,7 @@ export function TopBar() {
           </a>
         </div>
 
-        {/* Center: Search Input */}
+        {/* Center: Search Input (437 Brain Manifest + Full-Body Catalog) */}
         <div ref={searchWrapRef} className="relative order-3 w-full sm:order-2 sm:max-w-xs md:max-w-sm">
           <div className="relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
@@ -129,12 +274,12 @@ export function TopBar() {
                   setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
                 } else if (e.key === 'Enter') {
                   e.preventDefault();
-                  handleSelectResult(results[activeIndex].id);
+                  handleSelectResult(results[activeIndex]);
                 } else if (e.key === 'Escape') {
                   setSearchFocused(false);
                 }
               }}
-              placeholder="Search organ, nerve, syndrome..."
+              placeholder="Search humerus, heart, liver, brain..."
               aria-label="Search anatomical structures"
               className="w-full rounded-xl border border-slate-200/80 bg-slate-50/80 py-1.5 pr-8 pl-9 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#4F86E8] focus:bg-white focus:outline-none sm:text-sm dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#4F86E8] dark:focus:bg-[#0E1D36]"
             />
@@ -151,7 +296,7 @@ export function TopBar() {
           </div>
 
           {searchFocused && (
-            <div className="anatolab-glass anatolab-scroll absolute top-full right-0 left-0 z-50 mt-2 max-h-72 overflow-y-auto rounded-xl p-1.5">
+            <div className="anatolab-glass anatolab-scroll absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl p-1.5">
               {results.length === 0 ? (
                 <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
                   No structures matching &ldquo;{query}&rdquo;
@@ -159,16 +304,17 @@ export function TopBar() {
               ) : (
                 <>
                   <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
-                    {query.trim() ? `Matches (${results.length})` : 'Quick Jump — CNS & Viscera'}
+                    {query.trim()
+                      ? `Matches (${results.length} of ${brainManifest.length + ANATOMY_CATALOG.length})`
+                      : 'Quick Jump — Full-Body Atlas'}
                   </div>
                   {results.map((item, idx) => {
-                    const sys = BODY_SYSTEM_MAP[item.system];
                     const active = idx === activeIndex;
                     return (
                       <button
-                        key={item.id}
+                        key={item.key}
                         type="button"
-                        onClick={() => handleSelectResult(item.id)}
+                        onClick={() => handleSelectResult(item)}
                         onMouseEnter={() => setActiveIndex(idx)}
                         className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
                           active
@@ -179,17 +325,17 @@ export function TopBar() {
                         <div className="flex min-w-0 items-center gap-2.5">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: sys.color }}
+                            style={{ backgroundColor: item.color }}
                           />
                           <div className="min-w-0">
-                            <div className="truncate text-xs font-semibold">{item.name}</div>
-                            <div className="truncate text-[10px] italic text-slate-400 dark:text-slate-400">
-                              {item.latinName}
+                            <div className="truncate text-xs font-semibold">{item.title}</div>
+                            <div className="truncate text-[10px] text-slate-400 dark:text-slate-400">
+                              {item.subtitle}
                             </div>
                           </div>
                         </div>
                         <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/8 dark:text-slate-300">
-                          {sys.shortName}
+                          {item.badge}
                         </span>
                       </button>
                     );
@@ -225,7 +371,7 @@ export function TopBar() {
             <button
               type="button"
               onClick={exitLocalModel}
-              className="hidden h-9 items-center gap-1.5 rounded-xl bg-[#4F86E8] px-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#3B73D9] xl:inline-flex"
+              className="hidden h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#4F86E8] px-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#3B73D9] xl:inline-flex"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Full-Body Atlas</span>
@@ -273,7 +419,7 @@ export function TopBar() {
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Switch to Pastel Light' : 'Switch to Midnight Dark'}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>

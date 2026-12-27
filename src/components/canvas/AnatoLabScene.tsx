@@ -7,9 +7,13 @@ import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 import { CameraRig } from './CameraRig';
 import { BodyMannequin } from './BodyMannequin';
 import { GLBErrorBoundary, GLBSystemLoader, useGlbManifestLoader } from './GLBSystemLoader';
+import { FullBodyGLBLoader } from './FullBodyGLBLoader';
+import { HighDetailBrain, useBrainManifestLoader } from './HighDetailBrain';
 import { AnatomyPins } from './AnatomyPins';
+import { CustomPins3D } from './CustomPins3D';
 import { ClippingPlaneVisual } from './ClippingPlaneVisual';
 import { NervousSystem } from './systems/NervousSystem';
+import { SpinalNervousSystem } from './systems/SpinalNervousSystem';
 import { SkeletalSystem } from './systems/SkeletalSystem';
 import { MuscularSystem } from './systems/MuscularSystem';
 import { CardiovascularSystem } from './systems/CardiovascularSystem';
@@ -163,50 +167,42 @@ function AnatomyStageContent() {
               const layer = activeSystems[sys.id];
               if (!layer?.visible) return null;
 
-              const glbUrl =
-                availableGlbSystems[sys.id] ??
-                (sys.modelSource.type === 'glb'
-                  ? sys.modelSource.glbUrl ?? sys.glbPath
-                  : undefined);
-
-              if (glbUrl) {
+              // High-Detail Draco-compressed Z-Anatomy Brain for Nervous / CNS
+              if (sys.id === 'nervous') {
                 return (
                   <GLBErrorBoundary
                     key={sys.id}
-                    resetKey={glbUrl}
+                    resetKey="z-anatomy-brain"
                     fallback={
-                      <ProceduralSystemSwitch systemId={sys.id} opacity={layer.opacity} />
+                      <ProceduralSystemSwitch systemId="nervous" opacity={layer.opacity} />
                     }
                   >
                     <Suspense
                       fallback={
-                        <ProceduralSystemSwitch systemId={sys.id} opacity={layer.opacity} />
+                        <ProceduralSystemSwitch systemId="nervous" opacity={layer.opacity} />
                       }
                     >
-                      <GLBSystemLoader
-                        url={glbUrl}
-                        mode="system"
-                        systemId={sys.id}
-                        opacity={layer.opacity}
-                        targetSize={sys.modelSource.targetSize}
-                        anchorOffset={sys.modelSource.anchorOffset}
-                        offset={sys.modelSource.offset}
-                        scale={sys.modelSource.scale}
-                      />
-                      {/* Keep spinal cord, plexuses, deep CNS structures & active region highlights synced with nervous.glb */}
-                      {sys.id === 'nervous' && (
-                        <NervousSystem opacity={layer.opacity} hasGlbBrain />
-                      )}
+                      <HighDetailBrain opacity={layer.opacity} />
+                      <SpinalNervousSystem opacity={layer.opacity} />
                     </Suspense>
                   </GLBErrorBoundary>
                 );
               }
 
+              const glbPath =
+                availableGlbSystems[sys.id] ??
+                sys.glbPath ??
+                (sys.modelSource.type === 'glb' ? sys.modelSource.glbUrl : undefined);
+
               return (
-                <ProceduralSystemSwitch
+                <FullBodyGLBLoader
                   key={sys.id}
                   systemId={sys.id}
+                  glbPath={glbPath}
                   opacity={layer.opacity}
+                  fallback={
+                    <ProceduralSystemSwitch systemId={sys.id} opacity={layer.opacity} />
+                  }
                 />
               );
             })}
@@ -215,6 +211,9 @@ function AnatomyStageContent() {
           <AnatomyPins />
         </>
       )}
+
+      {/* Custom User-Dropped 3D Surface Landmark Pins */}
+      <CustomPins3D />
 
       {/* Real-time MRI/CT Anatomical Cross-Section Slicer Plane & Guide */}
       <ClippingPlaneVisual />
@@ -247,6 +246,7 @@ function AnatomyStageContent() {
 
 export function AnatoLabScene() {
   useGlbManifestLoader();
+  useBrainManifestLoader();
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
 
   return (

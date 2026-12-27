@@ -15,9 +15,9 @@ Interactive full-body 3D anatomy atlas, virtual dissection lab, Astra-style AI A
 - Inline theme-init script in `index.html` (zero white flash on reload). Full touch support for Xiaomi Pad 7 Pro & mobile.
 
 ## Full-Body Modular System Architecture
-- Organize 3D anatomy by toggleable **Body Systems** (`skeletal`, `muscular`, `nervous`, `cardiovascular`, `respiratory`, `digestive`, `urinary`) so each system can be shown, hidden, faded (X-Ray), or isolated independently.
+- Organize 3D anatomy by toggleable **Body Systems** in standard anatomical order (`skeletal`, `muscular`, `cardiovascular`, `respiratory`, `digestive`, `urinary`, `nervous`) so each system can be shown, hidden, faded (X-Ray), or isolated independently with equal visual priority.
 - Design the 3D scene around a pluggable **Model Registry** (`src/data/systemsRegistry.ts`) so procedural starter assemblies can be swapped 1-for-1 with real compressed `.glb` meshes (Z-Anatomy / BodyParts3D / NIH 3D) per system without rewriting UI code.
-- Start with **Full-Body Mannequin + High-Detail Nervous System (CNS/Brain)** active by default, with all other systems toggleable.
+- Open in a balanced **Full-Body 3D Anatomy Atlas** landing view showing the upright human anatomy cleanly centered across all systems (with `skeletal`, `cardiovascular`, `respiratory`, `digestive`, `urinary`, and `nervous` visible and `muscular` toggleable so deep structures remain unobstructed).
 
 ## 3D Performance Rules
 - NEVER call React `setState` inside `useFrame` (mutate Three.js refs only).
