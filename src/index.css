@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas-start: #F9FAFD;
+  --bg-canvas-end: #EDF2FA;
+  --surface-card: rgba(255, 255, 255, 0.88);
+  --surface-card-solid: #FFFFFF;
+  --surface-subtle: rgba(241, 245, 252, 0.9);
+  --border-glass: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(79, 134, 232, 0.28);
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --accent-primary: #4F86E8;
+  --accent-primary-hover: #3B73D9;
+  --accent-soft: rgba(79, 134, 232, 0.12);
+  --shadow-glass: 0 10px 32px -8px rgba(15, 23, 42, 0.1), 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+}
+
+.dark {
+  --bg-canvas-start: #10203A;
+  --bg-canvas-end: #091323;
+  --surface-card: rgba(16, 32, 58, 0.78);
+  --surface-card-solid: #10203A;
+  --surface-subtle: rgba(22, 42, 74, 0.72);
+  --border-glass: rgba(148, 184, 255, 0.14);
+  --border-strong: rgba(92, 150, 255, 0.36);
+  --text-primary: #F1F5F9;
+  --text-secondary: #B9CBE4;
+  --text-muted: #7F97BA;
+  --accent-primary: #4F86E8;
+  --accent-primary-hover: #6499F5;
+  --accent-soft: rgba(79, 134, 232, 0.22);
+  --shadow-glass: 0 14px 40px -8px rgba(4, 10, 22, 0.6), 0 2px 10px -2px rgba(4, 10, 22, 0.4);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--text-primary);
+  background: radial-gradient(circle at 50% 25%, var(--bg-canvas-start) 0%, var(--bg-canvas-end) 100%);
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Manrope', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.anatolab-glass {
+  background: var(--surface-card);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-glass);
+}
+
+.anatolab-canvas-wrap {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Custom sleek opacity range slider */
+input[type="range"].anatolab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.22);
+  outline: none;
+  cursor: pointer;
+}
+
+.dark input[type="range"].anatolab-slider {
+  background: rgba(148, 184, 255, 0.18);
+}
+
+input[type="range"].anatolab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent-primary);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].anatolab-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+input[type="range"].anatolab-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--accent-primary);
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+  transition: transform 0.15s ease;
+}
+
+/* Subtle custom scrollbars inside drawers */
+.anatolab-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.anatolab-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.anatolab-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.26);
+  border-radius: 9999px;
+}
+
+.anatolab-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(79, 134, 232, 0.45);
+}

@@ -1,0 +1,282 @@
+import { Suspense } from 'react';
+import { Canvas } from '@react-three/fiber';
+import { ContactShadows, Environment, Html, Lightformer } from '@react-three/drei';
+import { BODY_SYSTEMS, type BodySystemId } from '../../data/systemsRegistry';
+import { useAnatoLabStore } from '../../store/useAnatoLabStore';
+import { WebGLErrorBoundary } from './WebGLErrorBoundary';
+import { CameraRig } from './CameraRig';
+import { BodyMannequin } from './BodyMannequin';
+import { GLBErrorBoundary, GLBSystemLoader, useGlbManifestLoader } from './GLBSystemLoader';
+import { AnatomyPins } from './AnatomyPins';
+import { ClippingPlaneVisual } from './ClippingPlaneVisual';
+import { NervousSystem } from './systems/NervousSystem';
+import { SkeletalSystem } from './systems/SkeletalSystem';
+import { MuscularSystem } from './systems/MuscularSystem';
+import { CardiovascularSystem } from './systems/CardiovascularSystem';
+import { RespiratorySystem } from './systems/RespiratorySystem';
+import { DigestiveSystem } from './systems/DigestiveSystem';
+import { UrinarySystem } from './systems/UrinarySystem';
+
+function ProceduralSystemSwitch({
+  systemId,
+  opacity,
+}: {
+  systemId: BodySystemId;
+  opacity: number;
+}) {
+  switch (systemId) {
+    case 'nervous':
+      return <NervousSystem opacity={opacity} />;
+    case 'skeletal':
+      return <SkeletalSystem opacity={opacity} />;
+    case 'muscular':
+      return <MuscularSystem opacity={opacity} />;
+    case 'cardiovascular':
+      return <CardiovascularSystem opacity={opacity} />;
+    case 'respiratory':
+      return <RespiratorySystem opacity={opacity} />;
+    case 'digestive':
+      return <DigestiveSystem opacity={opacity} />;
+    case 'urinary':
+      return <UrinarySystem opacity={opacity} />;
+  }
+}
+
+function LocalModelErrorFallback() {
+  const exitLocalModel = useAnatoLabStore((s) => s.exitLocalModel);
+
+  return (
+    <Html center>
+      <div className="anatolab-glass w-72 rounded-2xl p-4 text-center">
+        <div className="font-display text-sm font-bold text-slate-900 dark:text-white">
+          Unable to parse 3D model
+        </div>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+          Ensure the file is a valid binary `.glb` or self-contained `.gltf` mesh.
+        </p>
+        <button
+          type="button"
+          onClick={exitLocalModel}
+          className="mt-3 rounded-xl bg-[#4F86E8] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3B73D9]"
+        >
+          Return to Full-Body Atlas
+        </button>
+      </div>
+    </Html>
+  );
+}
+
+function AnatomyStageContent() {
+  const activeSystems = useAnatoLabStore((s) => s.activeSystems);
+  const availableGlbSystems = useAnatoLabStore((s) => s.availableGlbSystems);
+  const localModel = useAnatoLabStore((s) => s.localModel);
+  const localModelOpacity = useAnatoLabStore((s) => s.localModelOpacity);
+  const theme = useAnatoLabStore((s) => s.theme);
+
+  const isDark = theme === 'dark';
+
+  return (
+    <>
+      {/* Studio three-point medical lighting */}
+      <ambientLight intensity={isDark ? 0.55 : 0.78} />
+      <hemisphereLight
+        args={[
+          isDark ? '#8AB4F8' : '#FFFFFF',
+          isDark ? '#0B162C' : '#DCE6F7',
+          isDark ? 0.55 : 0.65,
+        ]}
+      />
+      <directionalLight
+        position={[2.4, 3.2, 2.8]}
+        intensity={isDark ? 1.35 : 1.15}
+        color="#FFFDF8"
+      />
+      <directionalLight
+        position={[-2.6, 1.4, -1.8]}
+        intensity={isDark ? 0.72 : 0.45}
+        color={isDark ? '#60A5FA' : '#C7DCFF'}
+      />
+      <pointLight
+        position={[0, 1.1, 1.2]}
+        intensity={isDark ? 0.45 : 0.25}
+        color="#FFFFFF"
+      />
+
+      <Environment resolution={256} frames={1}>
+        <Lightformer
+          form="rect"
+          intensity={isDark ? 1.6 : 2.1}
+          position={[0, 4, 2]}
+          rotation={[Math.PI / 3, 0, 0]}
+          scale={[6, 4, 1]}
+          color="#FFFFFF"
+        />
+        <Lightformer
+          form="ring"
+          intensity={isDark ? 1.4 : 1.0}
+          position={[-4, 1.5, -2]}
+          rotation={[0, Math.PI / 2, 0]}
+          scale={5}
+          color={isDark ? '#60A5FA' : '#DBEAFE'}
+        />
+        <Lightformer
+          form="rect"
+          intensity={isDark ? 0.9 : 1.2}
+          position={[4, 1, 2]}
+          rotation={[0, -Math.PI / 2.5, 0]}
+          scale={[4, 4, 1]}
+          color="#FFF7ED"
+        />
+      </Environment>
+
+      {/* Mode A: Instant Local .glb Model Previewer */}
+      {localModel ? (
+        <GLBErrorBoundary
+          resetKey={localModel.url}
+          fallback={<LocalModelErrorFallback />}
+        >
+          <Suspense
+            fallback={
+              <Html center>
+                <div className="anatolab-glass flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold text-slate-700 dark:text-slate-100">
+                  <span className="h-2 w-2 animate-ping rounded-full bg-[#4F86E8]" />
+                  Parsing {localModel.fileName}...
+                </div>
+              </Html>
+            }
+          >
+            <GLBSystemLoader
+              url={localModel.url}
+              mode="local"
+              opacity={localModelOpacity}
+              targetSize={1.5}
+            />
+          </Suspense>
+        </GLBErrorBoundary>
+      ) : (
+        <>
+          {/* Mode B: Full-Body Modular Atlas */}
+          <BodyMannequin />
+
+          <group name="anatomy-body-systems">
+            {BODY_SYSTEMS.map((sys) => {
+              const layer = activeSystems[sys.id];
+              if (!layer?.visible) return null;
+
+              const glbUrl =
+                availableGlbSystems[sys.id] ??
+                (sys.modelSource.type === 'glb' ? sys.modelSource.glbUrl : undefined);
+
+              if (glbUrl) {
+                return (
+                  <GLBErrorBoundary
+                    key={sys.id}
+                    resetKey={glbUrl}
+                    fallback={
+                      <ProceduralSystemSwitch systemId={sys.id} opacity={layer.opacity} />
+                    }
+                  >
+                    <Suspense
+                      fallback={
+                        <ProceduralSystemSwitch systemId={sys.id} opacity={layer.opacity} />
+                      }
+                    >
+                      <GLBSystemLoader
+                        url={glbUrl}
+                        mode="system"
+                        systemId={sys.id}
+                        opacity={layer.opacity}
+                        offset={sys.modelSource.offset}
+                        scale={sys.modelSource.scale}
+                      />
+                    </Suspense>
+                  </GLBErrorBoundary>
+                );
+              }
+
+              return (
+                <ProceduralSystemSwitch
+                  key={sys.id}
+                  systemId={sys.id}
+                  opacity={layer.opacity}
+                />
+              );
+            })}
+          </group>
+
+          <AnatomyPins />
+        </>
+      )}
+
+      {/* Real-time MRI/CT Anatomical Cross-Section Slicer Plane & Guide */}
+      <ClippingPlaneVisual />
+
+      {/* Soft grounded studio shadow */}
+      <ContactShadows
+        position={[0, -0.88, 0]}
+        opacity={isDark ? 0.45 : 0.24}
+        scale={2.4}
+        blur={2.4}
+        far={1.4}
+        color={isDark ? '#020617' : '#334155'}
+      />
+
+      {/* Subtle anatomical floor reference ring */}
+      <mesh position={[0, -0.878, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
+        <ringGeometry args={[0.38, 0.392, 64]} />
+        <meshBasicMaterial
+          color={isDark ? '#4F86E8' : '#94A3B8'}
+          transparent
+          opacity={isDark ? 0.25 : 0.22}
+          depthWrite={false}
+        />
+      </mesh>
+
+      <CameraRig />
+    </>
+  );
+}
+
+export function AnatoLabScene() {
+  useGlbManifestLoader();
+  const selectStructure = useAnatoLabStore((s) => s.selectStructure);
+
+  return (
+    <div className="anatolab-canvas-wrap touch-none relative h-full w-full">
+      <WebGLErrorBoundary>
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center">
+              <div className="anatolab-glass flex items-center gap-3 rounded-2xl px-5 py-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#4F86E8]" />
+                Loading 3D Anatomy Stage...
+              </div>
+            </div>
+          }
+        >
+          <Canvas
+            dpr={[1, 2]}
+            camera={{ position: [0, 0.06, 3.12], fov: 38, near: 0.05, far: 25 }}
+            gl={{
+              antialias: true,
+              alpha: true,
+              powerPreference: 'high-performance',
+              localClippingEnabled: true,
+            }}
+            onCreated={({ gl }) => {
+              gl.localClippingEnabled = true;
+            }}
+            onPointerMissed={() => {
+              const state = useAnatoLabStore.getState();
+              if ((state.selectedId || state.unmappedSelection) && !state.isolatedId) {
+                selectStructure(null);
+              }
+            }}
+          >
+            <AnatomyStageContent />
+          </Canvas>
+        </Suspense>
+      </WebGLErrorBoundary>
+    </div>
+  );
+}

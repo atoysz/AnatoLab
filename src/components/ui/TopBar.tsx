@@ -1,0 +1,284 @@
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  Brain,
+  ClipboardCheck,
+  Compass,
+  Moon,
+  Search,
+  Sun,
+  Upload,
+  X,
+} from 'lucide-react';
+import { ANATOMY_CATALOG } from '../../data/anatomyCatalog';
+import { BODY_SYSTEM_MAP } from '../../data/systemsRegistry';
+import { useAnatoLabStore } from '../../store/useAnatoLabStore';
+
+export function TopBar() {
+  const mode = useAnatoLabStore((s) => s.mode);
+  const setMode = useAnatoLabStore((s) => s.setMode);
+  const theme = useAnatoLabStore((s) => s.theme);
+  const toggleTheme = useAnatoLabStore((s) => s.toggleTheme);
+  const selectStructure = useAnatoLabStore((s) => s.selectStructure);
+  const localModel = useAnatoLabStore((s) => s.localModel);
+  const loadLocalModel = useAnatoLabStore((s) => s.loadLocalModel);
+  const exitLocalModel = useAnatoLabStore((s) => s.exitLocalModel);
+
+  const [query, setQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return ANATOMY_CATALOG.slice(0, 6);
+    return ANATOMY_CATALOG.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        item.latinName.toLowerCase().includes(q) ||
+        item.region.toLowerCase().includes(q) ||
+        BODY_SYSTEM_MAP[item.system].name.toLowerCase().includes(q) ||
+        item.clinicalLesions.some((l) => l.title.toLowerCase().includes(q))
+    ).slice(0, 8);
+  }, [query]);
+
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
+        setSearchFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const handleSelectResult = (id: string) => {
+    if (localModel) {
+      exitLocalModel();
+    }
+    if (mode === 'ospe') {
+      setMode('explore');
+    }
+    selectStructure(id);
+    setQuery('');
+    setSearchFocused(false);
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      loadLocalModel(file);
+    }
+    e.target.value = '';
+  };
+
+  return (
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-3 sm:px-4 sm:pt-4">
+      <div className="anatolab-glass pointer-events-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-4">
+        {/* Left: Brand Badge + Subtle External Link to MedChamp */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30">
+              <Brain className="h-4 w-4" />
+            </div>
+            <div className="leading-tight">
+              <span className="font-display text-sm font-bold tracking-tight text-slate-900 sm:text-[15px] dark:text-white">
+                AnatoLab
+              </span>
+              <span className="ml-1.5 hidden rounded-md bg-[#4F86E8]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#4F86E8] lg:inline-block">
+                3D Atlas
+              </span>
+            </div>
+          </div>
+
+          <span className="hidden h-4 w-px bg-slate-200 sm:block dark:bg-blue-200/15" />
+
+          <a
+            href="https://medchamp-study.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#4F86E8] dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-[#7EB0FF]"
+            title="Return to MedChamp V2"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>MedChamp</span>
+          </a>
+        </div>
+
+        {/* Center: Search Input */}
+        <div ref={searchWrapRef} className="relative order-3 w-full sm:order-2 sm:max-w-xs md:max-w-sm">
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-3 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onFocus={() => setSearchFocused(true)}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (!searchFocused || results.length === 0) return;
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev + 1) % results.length);
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActiveIndex((prev) => (prev - 1 + results.length) % results.length);
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleSelectResult(results[activeIndex].id);
+                } else if (e.key === 'Escape') {
+                  setSearchFocused(false);
+                }
+              }}
+              placeholder="Search organ, nerve, syndrome..."
+              aria-label="Search anatomical structures"
+              className="w-full rounded-xl border border-slate-200/80 bg-slate-50/80 py-1.5 pr-8 pl-9 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#4F86E8] focus:bg-white focus:outline-none sm:text-sm dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#4F86E8] dark:focus:bg-[#0E1D36]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2 rounded-md p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          {searchFocused && (
+            <div className="anatolab-glass anatolab-scroll absolute top-full right-0 left-0 z-50 mt-2 max-h-72 overflow-y-auto rounded-xl p-1.5">
+              {results.length === 0 ? (
+                <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No structures matching &ldquo;{query}&rdquo;
+                </div>
+              ) : (
+                <>
+                  <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                    {query.trim() ? `Matches (${results.length})` : 'Quick Jump — CNS & Viscera'}
+                  </div>
+                  {results.map((item, idx) => {
+                    const sys = BODY_SYSTEM_MAP[item.system];
+                    const active = idx === activeIndex;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectResult(item.id)}
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition ${
+                          active
+                            ? 'bg-[#4F86E8]/12 text-[#3B73D9] dark:bg-[#4F86E8]/22 dark:text-blue-200'
+                            : 'text-slate-700 hover:bg-slate-100/70 dark:text-slate-200 dark:hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: sys.color }}
+                          />
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold">{item.name}</div>
+                            <div className="truncate text-[10px] italic text-slate-400 dark:text-slate-400">
+                              {item.latinName}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-white/8 dark:text-slate-300">
+                          {sys.shortName}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Load .glb + Mode Toggle + Theme Toggle */}
+        <div className="order-2 flex items-center gap-1.5 sm:order-3 sm:gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".glb,.gltf"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/80 bg-white/80 px-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/45 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-200 dark:hover:border-[#4F86E8]/50 dark:hover:text-blue-300"
+            title="Preview any local Z-Anatomy, BodyParts3D, NIH 3D, or Mint .glb/.gltf model (or drag & drop)"
+          >
+            <Upload className="h-3.5 w-3.5 text-[#4F86E8]" />
+            <span className="hidden md:inline">Load .glb</span>
+            <span className="md:hidden">.glb</span>
+          </button>
+
+          {localModel && (
+            <button
+              type="button"
+              onClick={exitLocalModel}
+              className="hidden h-9 items-center gap-1.5 rounded-xl bg-[#4F86E8] px-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#3B73D9] xl:inline-flex"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Full-Body Atlas</span>
+            </button>
+          )}
+
+          <div
+            role="tablist"
+            aria-label="AnatoLab Mode"
+            className="flex items-center rounded-xl border border-slate-200/80 bg-slate-100/75 p-0.5 dark:border-blue-300/15 dark:bg-[#0B172B]/80"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'explore'}
+              onClick={() => setMode('explore')}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition ${
+                mode === 'explore'
+                  ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5" />
+              <span>Explore</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'ospe'}
+              onClick={() => setMode('ospe')}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition ${
+                mode === 'ospe'
+                  ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              <ClipboardCheck className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">OSPE Spotter</span>
+              <span className="sm:hidden">OSPE</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={theme === 'dark' ? 'Switch to Pastel Light' : 'Switch to Midnight Dark'}
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
+          >
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
