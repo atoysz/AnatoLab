@@ -17,7 +17,7 @@ import {
   Target,
   XCircle,
 } from 'lucide-react';
-import { ANATOMY_MAP } from '../../data/anatomyCatalog';
+import { ANATOMY_CATALOG, ANATOMY_MAP } from '../../data/anatomyCatalog';
 import { BODY_SYSTEM_MAP, BODY_SYSTEMS } from '../../data/systemsRegistry';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 
@@ -84,10 +84,16 @@ export function OspeSpotter() {
 
   // ==================== PHASE A: SETUP ====================
   if (ospe.phase === 'setup') {
+    const availableCount =
+      ospe.systemFilter === 'all'
+        ? ANATOMY_CATALOG.length
+        : ANATOMY_CATALOG.filter((s) => s.system === ospe.systemFilter).length;
+    const stationCount = Math.max(1, Math.min(6, availableCount));
+
     return (
       <aside
         aria-label="3D OSPE Spotter Setup"
-        className="pointer-events-none fixed inset-x-3 bottom-20 z-25 flex max-h-[60vh] flex-col lg:inset-x-auto lg:top-[76px] lg:right-4 lg:bottom-20 lg:max-h-none lg:w-[388px] xl:w-[412px]"
+        className="pointer-events-none fixed inset-x-3 bottom-20 z-25 flex max-h-[56vh] flex-col lg:inset-x-auto lg:top-[76px] lg:right-4 lg:bottom-20 lg:max-h-none lg:w-[388px] xl:w-[412px]"
       >
         <div className="anatolab-glass pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl">
           <div className="flex items-center justify-between border-b border-slate-200/70 px-4 py-3 dark:border-blue-300/12">
@@ -232,7 +238,7 @@ export function OspeSpotter() {
                     3-Min OSPE Timer
                   </div>
                   <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                    03:00 exam countdown across 6 stations
+                    03:00 exam countdown across {stationCount} {stationCount === 1 ? 'station' : 'stations'}
                   </div>
                 </div>
               </div>
@@ -256,14 +262,17 @@ export function OspeSpotter() {
             <div className="rounded-xl bg-slate-100/80 px-3 py-2 text-[11px] text-slate-600 dark:bg-white/[0.04] dark:text-slate-300">
               Hover tooltips &amp; 3D pin labels are automatically hidden during active OSPE rounds.
             </div>
+          </div>
 
+          {/* Sticky Primary CTA Footer — always reachable without scrolling */}
+          <div className="shrink-0 border-t border-slate-200/70 bg-white/70 p-3 dark:border-blue-300/12 dark:bg-[#0A1629]/80">
             <button
               type="button"
-              onClick={() => startOspeStation(6)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#4F86E8] px-4 py-3 text-sm font-bold text-white shadow-md shadow-[#4F86E8]/30 transition hover:bg-[#3B73D9]"
+              onClick={() => startOspeStation(stationCount)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#3B73D9] px-4 py-2.5 text-sm font-bold text-white shadow-md shadow-[#3B73D9]/30 transition hover:bg-[#3366C7]"
             >
               <Play className="h-4 w-4 fill-current" />
-              <span>Start 6-Question OSPE Station</span>
+              <span>Start {stationCount}-Question OSPE Station</span>
             </button>
           </div>
         </div>
@@ -292,7 +301,7 @@ export function OspeSpotter() {
     return (
       <aside
         aria-label="Active OSPE Spotter Question"
-        className="pointer-events-none fixed inset-x-3 bottom-20 z-25 flex max-h-[58vh] flex-col lg:inset-x-auto lg:top-[76px] lg:right-4 lg:bottom-20 lg:max-h-none lg:w-[392px] xl:w-[416px]"
+        className="pointer-events-none fixed inset-x-3 bottom-20 z-25 flex max-h-[52vh] flex-col lg:inset-x-auto lg:top-[76px] lg:right-4 lg:bottom-20 lg:max-h-none lg:w-[392px] xl:w-[416px]"
       >
         <div className="anatolab-glass pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl">
           {/* Progress Bar */}
@@ -400,11 +409,18 @@ export function OspeSpotter() {
 
             {/* Mode-Specific Interaction */}
             {ospe.drillMode === 'find-3d' && !feedback && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-[#4F86E8]/45 bg-[#4F86E8]/[0.06] px-3.5 py-3 text-xs font-semibold text-[#2E62C4] dark:bg-[#4F86E8]/[0.12] dark:text-blue-200">
-                <span className="h-2.5 w-2.5 shrink-0 animate-ping rounded-full bg-[#4F86E8]" />
-                <span>
-                  Rotate or press <kbd className="rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] text-slate-800 dark:bg-slate-800 dark:text-slate-200">X</kbd> for X-Ray, then click the matching 3D structure directly.
-                </span>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2.5 rounded-xl border border-dashed border-[#4F86E8]/45 bg-[#4F86E8]/[0.06] px-3.5 py-3 text-xs font-semibold text-[#2E62C4] dark:bg-[#4F86E8]/[0.12] dark:text-blue-200">
+                  <span className="h-2.5 w-2.5 shrink-0 animate-ping rounded-full bg-[#4F86E8]" />
+                  <span>
+                    Rotate or press <kbd className="rounded bg-white/80 px-1 py-0.5 font-mono text-[10px] text-slate-800 dark:bg-slate-800 dark:text-slate-200">X</kbd> for X-Ray, then click the matching 3D structure directly.
+                  </span>
+                </div>
+                {ospe.unmappedClickHint && (
+                  <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                    {ospe.unmappedClickHint}
+                  </div>
+                )}
               </div>
             )}
 

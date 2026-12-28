@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Html } from '@react-three/drei';
 import { Trash2, X } from 'lucide-react';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
+import { isPointClipped } from './clippingPlane';
+import { ProjectedPinItem } from './AnatomyPins';
 
 /**
  * Renders user-dropped custom 3D surface landmark pins (saved in localStorage
- * under `anatolab_custom_pins`) at their exact raycast hit coordinates.
+ * under `anatolab_custom_pins`) at their exact raycast hit coordinates inside
+ * the z-10 projected pin layer.
  */
 export function CustomPins3D() {
   const mode = useAnatoLabStore((s) => s.mode);
@@ -13,26 +15,34 @@ export function CustomPins3D() {
   const customPins = useAnatoLabStore((s) => s.customPins);
   const showPins = useAnatoLabStore((s) => s.showPins);
   const dropPinMode = useAnatoLabStore((s) => s.dropPinMode);
+  const slicerMode = useAnatoLabStore((s) => s.slicerMode);
+  const slicerPosition = useAnatoLabStore((s) => s.slicerPosition);
+  const slicerFlipped = useAnatoLabStore((s) => s.slicerFlipped);
   const deleteCustomPin = useAnatoLabStore((s) => s.deleteCustomPin);
   const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
 
   const [openPinId, setOpenPinId] = useState<string | null>(null);
 
+  void slicerPosition;
+  void slicerFlipped;
+
   // Hide custom pins during active OSPE exam rounds
   if (mode === 'ospe' && ospePhase === 'active') return null;
-  if (!showPins && !dropPinMode) return null;
+  if (!showPins && !dropPinMode && customPins.length === 0) return null;
   if (customPins.length === 0) return null;
 
   return (
-    <group name="custom-surface-pins">
+    <>
       {customPins.map((pin) => {
+        if (isPointClipped(pin.position, slicerMode)) return null;
         const isOpen = openPinId === pin.id;
         return (
-          <Html
+          <ProjectedPinItem
             key={pin.id}
+            pinKey={`custom-pin-${pin.id}`}
             position={pin.position}
-            center
-            zIndexRange={isOpen ? [50, 35] : [26, 12]}
+            zIndex={isOpen ? 18 : 13}
+            clampXMargin={24}
           >
             <div className="pointer-events-auto relative flex flex-col items-center">
               <button
@@ -103,9 +113,9 @@ export function CustomPins3D() {
                 </div>
               )}
             </div>
-          </Html>
+          </ProjectedPinItem>
         );
       })}
-    </group>
+    </>
   );
 }

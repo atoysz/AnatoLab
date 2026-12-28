@@ -99,7 +99,7 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
     glowColor: '#F7B2C2',
     defaultVisible: true,
     defaultOpacity: 0.85,
-    glbPath: '/models/respiratory.glb',
+    // Drop /models/respiratory.glb + register in manifest.json to swap 1-for-1 with real meshes
     modelSource: {
       type: 'procedural',
     },
@@ -113,7 +113,7 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
     glowColor: '#D9855C',
     defaultVisible: true,
     defaultOpacity: 0.95,
-    glbPath: '/models/digestive.glb',
+    // Drop /models/digestive.glb + register in manifest.json to swap 1-for-1 with real meshes
     modelSource: {
       type: 'procedural',
     },
@@ -127,7 +127,7 @@ export const BODY_SYSTEMS: SystemDefinition[] = [
     glowColor: '#C2745D',
     defaultVisible: true,
     defaultOpacity: 0.95,
-    glbPath: '/models/urinary.glb',
+    // Drop /models/urinary.glb + register in manifest.json to swap 1-for-1 with real meshes
     modelSource: {
       type: 'procedural',
     },

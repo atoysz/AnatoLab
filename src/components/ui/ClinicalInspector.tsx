@@ -35,6 +35,7 @@ export function ClinicalInspector() {
   const isolatedId = useAnatoLabStore((s) => s.isolatedId);
   const unmappedSelection = useAnatoLabStore((s) => s.unmappedSelection);
   const localModel = useAnatoLabStore((s) => s.localModel);
+  const leftDockOpen = useAnatoLabStore((s) => s.leftDockOpen);
   const rightInspectorOpen = useAnatoLabStore((s) => s.rightInspectorOpen);
   const rightPanelTab = useAnatoLabStore((s) => s.rightPanelTab);
 
@@ -84,18 +85,23 @@ export function ClinicalInspector() {
     }
   };
 
-  // Collapsed top-right launcher buttons (Inspector + AI Tutor)
+  // Collapsed top-right launcher buttons (Inspector + 3D Tour + AI Tutor)
+  // Hide on < lg when leftDockOpen is true so pills never overlap the System Layers dock header on phones
   if (!rightInspectorOpen) {
     return (
-      <div className="pointer-events-none fixed top-[108px] right-3 z-20 flex items-center gap-1.5 sm:top-[82px] sm:right-4">
+      <div
+        className={`pointer-events-none fixed top-[112px] right-2.5 z-20 items-center gap-1 sm:top-[76px] sm:right-4 sm:gap-1.5 ${
+          leftDockOpen ? 'hidden lg:flex' : 'flex'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setRightPanelTab('inspector')}
-          className="anatolab-glass pointer-events-auto inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:text-slate-100"
+          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-2 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
           aria-label="Open Clinical Inspector"
         >
-          <BookOpen className="h-4 w-4 text-[#4F86E8]" />
-          <span className="max-w-[125px] truncate">
+          <BookOpen className="h-3.5 w-3.5 text-[#4F86E8] sm:h-4 sm:w-4" />
+          <span className="max-w-[78px] truncate sm:max-w-[125px]">
             {selectedBrainNode
               ? selectedBrainNode.label
               : selectedSystemMesh
@@ -111,21 +117,23 @@ export function ClinicalInspector() {
         <button
           type="button"
           onClick={() => setRightPanelTab('tour')}
-          className="anatolab-glass pointer-events-auto hidden items-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:inline-flex dark:text-slate-100"
+          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-1.5 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
           aria-label="Open Guided 3D Tours"
         >
-          <Route className="h-4 w-4 text-[#4F86E8]" />
-          <span>3D Tour</span>
+          <Route className="h-3.5 w-3.5 text-[#4F86E8] sm:h-4 sm:w-4" />
+          <span className="hidden sm:inline">3D Tour</span>
+          <span className="sm:hidden">Tour</span>
         </button>
 
         <button
           type="button"
           onClick={() => setRightPanelTab('tutor')}
-          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border-[#4F86E8]/35 px-3 py-2.5 text-xs font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8] hover:text-white dark:text-blue-200 dark:hover:bg-[#4F86E8] dark:hover:text-white"
+          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1 rounded-xl border-[#4F86E8]/35 px-2.5 py-2 text-[11px] font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8] hover:text-white sm:gap-1.5 sm:px-3 sm:py-2.5 sm:text-xs dark:text-blue-200 dark:hover:bg-[#4F86E8] dark:hover:text-white"
           aria-label="Open AI Anatomy Tutor"
         >
-          <Sparkles className="h-4 w-4" />
-          <span>AI Tutor</span>
+          <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+          <span className="hidden sm:inline">AI Tutor</span>
+          <span className="sm:hidden">AI</span>
         </button>
       </div>
     );
@@ -155,7 +163,7 @@ export function ClinicalInspector() {
   return (
     <aside
       aria-label="Clinical Inspector and AI Anatomy Tutor"
-      className="pointer-events-none fixed inset-x-3 bottom-20 z-25 flex max-h-[62vh] flex-col lg:inset-x-auto lg:top-[76px] lg:right-4 lg:bottom-20 lg:max-h-none lg:w-[378px] xl:w-[404px]"
+      className="pointer-events-none fixed inset-x-3 bottom-20 z-25 flex max-h-[54vh] flex-col lg:inset-x-auto lg:top-[76px] lg:right-4 lg:bottom-20 lg:max-h-none lg:w-[378px] xl:w-[404px]"
     >
       <div className="anatolab-glass pointer-events-auto flex max-h-full flex-1 flex-col overflow-hidden rounded-2xl">
         {/* Mobile bottom-sheet pull handle */}
@@ -749,7 +757,7 @@ export function ClinicalInspector() {
                           'cranium',
                           'pectoralis-major',
                           'heart',
-                          'right-lung',
+                          'right-lung-superior',
                           'liver',
                           'right-kidney',
                           'frontal-lobe',

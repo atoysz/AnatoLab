@@ -1,6 +1,8 @@
 import { type DragEvent, useEffect, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { AnatoLabScene } from './components/canvas/AnatoLabScene';
+import { AnatomyPins } from './components/canvas/AnatomyPins';
+import { CustomPins3D } from './components/canvas/CustomPins3D';
 import { TopBar } from './components/ui/TopBar';
 import { SystemLayerDock } from './components/ui/SystemLayerDock';
 import { LocalModelTreeDock } from './components/ui/LocalModelTreeDock';
@@ -70,6 +72,12 @@ export default function App() {
     >
       {/* Full-viewport Interactive 3D Anatomy Stage */}
       <AnatoLabScene />
+
+      {/* Projected 3D Labels & Custom Pins strictly beneath UI panels (z-10) */}
+      <div className="pointer-events-none fixed inset-0 z-10 overflow-hidden">
+        <AnatomyPins />
+        <CustomPins3D />
+      </div>
 
       {/* Floating Glass Navigation, Layers, Clinical Inspector / AI Tutor & OSPE Spotter */}
       <TopBar />

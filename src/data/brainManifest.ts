@@ -35,6 +35,8 @@ export interface BrainManifestNode {
   core: boolean;
   ta2: string[];
   source: string;
+  parent?: string;
+  decussation?: string;
 }
 
 export interface BrainManifestFile {

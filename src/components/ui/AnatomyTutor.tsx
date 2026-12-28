@@ -43,7 +43,25 @@ const QUICK_PROMPTS = [
 ] as const;
 
 /**
- * Renders tutor text with inline clickable 3D-synced structure chips.
+ * Renders plain text with lightweight **bold** formatting (strips raw markdown asterisks cleanly).
+ */
+function renderInlineBold(value: string) {
+  const parts = value.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-slate-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+/**
+ * Renders tutor text with inline clickable 3D-synced structure chips,
+ * clean bullet points, and **bold** spans.
  */
 function RichTutorText({
   text,
@@ -56,38 +74,54 @@ function RichTutorText({
 
   return (
     <div className="space-y-1.5">
-      {lines.map((line, lineIdx) => {
-        if (!line.trim()) {
+      {lines.map((rawLine, lineIdx) => {
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
           return <div key={lineIdx} className="h-1" />;
         }
-        const segments = parseTextIntoSegments(line);
+
+        const isBullet = /^[-*•]\s+/.test(trimmed);
+        const cleanLine = isBullet ? trimmed.replace(/^[-*•]\s+/, '') : trimmed;
+        const segments = parseTextIntoSegments(cleanLine);
+
+        const content = segments.map((seg, segIdx) => {
+          if (seg.type === 'text') {
+            return <span key={segIdx}>{renderInlineBold(seg.value)}</span>;
+          }
+          const target = ANATOMY_MAP[seg.structureId];
+          const sys = target ? BODY_SYSTEM_MAP[target.system] : null;
+          return (
+            <button
+              key={segIdx}
+              type="button"
+              onClick={() => onFocusStructure(seg.structureId)}
+              title={`Fly 3D camera to ${target?.name ?? seg.label}${
+                target?.isDeepStructure ? ' (auto-enables X-Ray)' : ''
+              }`}
+              className="mx-0.5 inline-flex items-center gap-1 rounded-full border border-[#4F86E8]/35 bg-[#4F86E8]/12 px-2 py-0.5 align-baseline text-[11px] font-semibold text-[#2E62C4] transition hover:border-[#4F86E8] hover:bg-[#4F86E8] hover:text-white dark:border-blue-300/30 dark:bg-[#4F86E8]/22 dark:text-blue-200 dark:hover:bg-[#4F86E8] dark:hover:text-white"
+            >
+              <span
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: sys?.color ?? '#4F86E8' }}
+              />
+              <span>{seg.label}</span>
+              <ArrowUpRight className="h-2.5 w-2.5 shrink-0 opacity-75" />
+            </button>
+          );
+        });
+
+        if (isBullet) {
+          return (
+            <div key={lineIdx} className="flex items-start gap-1.5 text-xs leading-relaxed">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4F86E8]" />
+              <div className="min-w-0 flex-1">{content}</div>
+            </div>
+          );
+        }
+
         return (
           <p key={lineIdx} className="text-xs leading-relaxed">
-            {segments.map((seg, segIdx) => {
-              if (seg.type === 'text') {
-                return <span key={segIdx}>{seg.value}</span>;
-              }
-              const target = ANATOMY_MAP[seg.structureId];
-              const sys = target ? BODY_SYSTEM_MAP[target.system] : null;
-              return (
-                <button
-                  key={segIdx}
-                  type="button"
-                  onClick={() => onFocusStructure(seg.structureId)}
-                  title={`Fly 3D camera to ${target?.name ?? seg.label}${
-                    target?.isDeepStructure ? ' (auto-enables X-Ray)' : ''
-                  }`}
-                  className="mx-0.5 inline-flex items-center gap-1 rounded-full border border-[#4F86E8]/35 bg-[#4F86E8]/12 px-2 py-0.5 align-baseline text-[11px] font-semibold text-[#2E62C4] transition hover:border-[#4F86E8] hover:bg-[#4F86E8] hover:text-white dark:border-blue-300/30 dark:bg-[#4F86E8]/22 dark:text-blue-200 dark:hover:bg-[#4F86E8] dark:hover:text-white"
-                >
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: sys?.color ?? '#4F86E8' }}
-                  />
-                  <span>{seg.label}</span>
-                  <ArrowUpRight className="h-2.5 w-2.5 shrink-0 opacity-75" />
-                </button>
-              );
-            })}
+            {content}
           </p>
         );
       })}
@@ -153,6 +187,14 @@ export function AnatomyTutor() {
       (s) => s.id
     );
 
+    const history = messages.slice(-6).map((m) => ({
+      role: m.role,
+      text:
+        m.role === 'assistant' && m.hiddenAnswer && revealedIds[m.id]
+          ? `${m.body}\n\n${m.hiddenAnswer}`
+          : m.body,
+    }));
+
     const response = await askAnatomyTutor({
       prompt,
       focusedStructure,
@@ -162,6 +204,7 @@ export function AnatomyTutor() {
         ? BODY_SYSTEM_MAP[selectedSystemMesh.systemId].name
         : null,
       activeSystemIds,
+      history,
     });
 
     const aiMsg: ChatMessage = {
@@ -296,7 +339,7 @@ export function AnatomyTutor() {
                       'thoracic-cage',
                       'pectoralis-major',
                       'heart',
-                      'right-lung',
+                      'right-lung-superior',
                       'liver',
                       'right-kidney',
                       'frontal-lobe',

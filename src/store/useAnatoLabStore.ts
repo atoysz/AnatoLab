@@ -84,6 +84,8 @@ export interface OspeSessionState {
     targetId: string;
     chosenId: string;
   } | null;
+  /** Transient hint shown if user clicks an unmapped mesh during OSPE find-3d */
+  unmappedClickHint: string | null;
 }
 
 export interface SystemLayerState {
@@ -190,7 +192,6 @@ interface AnatoLabState {
   setSystemOpacity: (id: BodySystemId, opacity: number) => void;
   showAllSystems: () => void;
   resetDefaultLayers: () => void;
-  focusCnsPreset: () => void;
   toggleMannequin: () => void;
   setMannequinOpacity: (opacity: number) => void;
   selectStructure: (id: string | null) => void;
@@ -239,6 +240,7 @@ interface AnatoLabState {
   setOspeConfig: (patch: Partial<Pick<OspeSessionState, 'drillMode' | 'systemFilter' | 'timerEnabled'>>) => void;
   startOspeStation: (questionCount?: number) => void;
   submitOspeFindClick: (clickedStructureId: string) => void;
+  setOspeUnmappedClickHint: (hint: string | null) => void;
   submitOspeSbaqOption: (optionId: string) => void;
   nextOspeQuestion: () => void;
   finishOspeStation: () => void;
@@ -370,7 +372,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
   hoveredId: null,
   isolatedId: null,
   xrayMode: false,
-  showPins: true,
+  showPins: false,
   viewPreset: 'full-body',
   cameraGoal: null,
   mode: 'explore',
@@ -404,6 +406,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
     currentIndex: 0,
     answers: [],
     currentFeedback: null,
+    unmappedClickHint: null,
   },
 
   brainManifest: [],
@@ -495,23 +498,6 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
       },
     })),
 
-  focusCnsPreset: () =>
-    set(() => ({
-      activeSystems: buildInitialSystems(),
-      showMannequin: true,
-      mannequinOpacity: 1,
-      isolatedId: null,
-      xrayMode: false,
-      unmappedSelection: null,
-      selectedMeshUuid: null,
-      viewPreset: 'head-brain',
-      cameraGoal: {
-        position: CAMERA_PRESETS['head-brain'].position,
-        target: CAMERA_PRESETS['head-brain'].target,
-        nonce: ++cameraNonce,
-      },
-    })),
-
   toggleMannequin: () => set((state) => ({ showMannequin: !state.showMannequin })),
 
   setMannequinOpacity: (opacity) =>
@@ -567,6 +553,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         selectedSystemMesh: null,
         unmappedSelection: null,
         isolatedId: state.isolatedId && state.isolatedId !== resolvedId ? resolvedId : state.isolatedId,
+        leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
         viewPreset: nextPreset,
         cameraGoal: state.localModel
@@ -810,9 +797,22 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
     set({ theme: next });
   },
 
-  setLeftDockOpen: (open) => set({ leftDockOpen: open }),
-  setRightInspectorOpen: (open) => set({ rightInspectorOpen: open }),
-  setRightPanelTab: (tab) => set({ rightPanelTab: tab, rightInspectorOpen: true }),
+  setLeftDockOpen: (open) =>
+    set((state) => ({
+      leftDockOpen: open,
+      rightInspectorOpen: open && !isDesktopViewport() ? false : state.rightInspectorOpen,
+    })),
+  setRightInspectorOpen: (open) =>
+    set((state) => ({
+      rightInspectorOpen: open,
+      leftDockOpen: open && !isDesktopViewport() ? false : state.leftDockOpen,
+    })),
+  setRightPanelTab: (tab) =>
+    set((state) => ({
+      rightPanelTab: tab,
+      rightInspectorOpen: true,
+      leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
+    })),
 
   focusStructureFromTutor: (id) => {
     const item = ANATOMY_MAP[id];
@@ -848,6 +848,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         unmappedSelection: null,
         isolatedId: state.isolatedId && state.isolatedId !== id ? id : state.isolatedId,
         xrayMode: item.isDeepStructure ? true : state.xrayMode,
+        leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
         viewPreset:
           item.region === 'Head & Neck'
@@ -979,6 +980,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
           selectedId: matchedStructureId,
           selectedMeshUuid: uuid,
           unmappedSelection: null,
+          leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
           rightInspectorOpen: true,
           cameraGoal: nextGoal,
         };
@@ -994,6 +996,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
           meshUuid: uuid,
           systemId,
         },
+        leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
         cameraGoal: nextGoal,
       };
@@ -1095,9 +1098,18 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         currentIndex: 0,
         answers: [],
         currentFeedback: null,
+        unmappedClickHint: null,
       },
     });
   },
+
+  setOspeUnmappedClickHint: (hint) =>
+    set((state) => ({
+      ospe: {
+        ...state.ospe,
+        unmappedClickHint: hint,
+      },
+    })),
 
   submitOspeFindClick: (clickedStructureId) => {
     const state = get();
@@ -1131,6 +1143,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
       ospe: {
         ...state.ospe,
         answers: [...state.ospe.answers, record],
+        unmappedClickHint: null,
         currentFeedback: {
           correct: isCorrect,
           targetId: currentQ.structureId,
@@ -1232,6 +1245,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         ...ospe,
         currentIndex: nextIdx,
         currentFeedback: null,
+        unmappedClickHint: null,
       },
     });
   },
@@ -1245,6 +1259,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
           phase: 'summary',
           endedAtMs: Date.now(),
           currentFeedback: null,
+          unmappedClickHint: null,
         },
       };
     }),
@@ -1261,6 +1276,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         currentIndex: 0,
         answers: [],
         currentFeedback: null,
+        unmappedClickHint: null,
       },
     })),
 
@@ -1285,6 +1301,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         isolatedId: null,
         xrayMode: Boolean(item.isDeepStructure),
         rightPanelTab: 'inspector',
+        leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
         viewPreset:
           item.region === 'Head & Neck'
@@ -1419,6 +1436,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         selectedSystemMesh: null,
         selectedId: opts?.matchedCatalogId ?? null,
         unmappedSelection: null,
+        leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
         viewPreset: 'head-brain',
         cameraGoal: nextGoal,
@@ -1612,6 +1630,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         selectedBrainNodeId: null,
         selectedId: mesh.matchedCatalogId,
         unmappedSelection: null,
+        leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
         cameraGoal: nextGoal,
         systemMeshFocusNonce: opts?.requestMeshFocus
@@ -1630,7 +1649,12 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
       activeTourStopIndex: stopIndex,
     }),
 
-  applyTourSystems: (systemsConfig, neuroConfig) =>
+  applyTourSystems: (systemsConfig, neuroConfig) => {
+    const prevLocal = get().localModel;
+    if (prevLocal?.url) {
+      URL.revokeObjectURL(prevLocal.url);
+    }
+
     set((state) => {
       const nextSystems = { ...state.activeSystems };
       for (const sys of BODY_SYSTEMS) {
@@ -1669,5 +1693,6 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         hemisphereFilter: neuroConfig ? neuroConfig.hemisphere : state.hemisphereFilter,
         cortexOpacity: neuroConfig ? neuroConfig.cortexOpacity : state.cortexOpacity,
       };
-    }),
+    });
+  },
 }));

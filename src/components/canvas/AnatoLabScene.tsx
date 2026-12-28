@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, Html, Lightformer } from '@react-three/drei';
 import { BODY_SYSTEMS, type BodySystemId } from '../../data/systemsRegistry';
@@ -6,11 +6,10 @@ import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 import { CameraRig } from './CameraRig';
 import { BodyMannequin } from './BodyMannequin';
-import { GLBErrorBoundary, GLBSystemLoader, useGlbManifestLoader } from './GLBSystemLoader';
+import { GLBErrorBoundary, GLBSystemLoader } from './GLBSystemLoader';
 import { FullBodyGLBLoader } from './FullBodyGLBLoader';
 import { HighDetailBrain, useBrainManifestLoader } from './HighDetailBrain';
-import { AnatomyPins } from './AnatomyPins';
-import { CustomPins3D } from './CustomPins3D';
+import { PinProjector } from './pinProjection';
 import { ClippingPlaneVisual } from './ClippingPlaneVisual';
 import { NervousSystem } from './systems/NervousSystem';
 import { SpinalNervousSystem } from './systems/SpinalNervousSystem';
@@ -76,6 +75,31 @@ function AnatomyStageContent() {
   const localModel = useAnatoLabStore((s) => s.localModel);
   const localModelOpacity = useAnatoLabStore((s) => s.localModelOpacity);
   const theme = useAnatoLabStore((s) => s.theme);
+
+  // Lazy-mount each body system on first enable, then keep GLBs mounted so toggling layers is instant (0ms)
+  const [mountedSystems, setMountedSystems] = useState<Partial<Record<BodySystemId, boolean>>>(() => {
+    const initial: Partial<Record<BodySystemId, boolean>> = {};
+    for (const sys of BODY_SYSTEMS) {
+      if (activeSystems[sys.id]?.visible) {
+        initial[sys.id] = true;
+      }
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    setMountedSystems((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const sys of BODY_SYSTEMS) {
+        if (activeSystems[sys.id]?.visible && !next[sys.id]) {
+          next[sys.id] = true;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [activeSystems]);
 
   const isDark = theme === 'dark';
 
@@ -165,7 +189,9 @@ function AnatomyStageContent() {
           <group name="anatomy-body-systems">
             {BODY_SYSTEMS.map((sys) => {
               const layer = activeSystems[sys.id];
-              if (!layer?.visible) return null;
+              const isVisible = Boolean(layer?.visible);
+              const isMounted = Boolean(mountedSystems[sys.id] || isVisible);
+              if (!isMounted) return null;
 
               // High-Detail Draco-compressed Z-Anatomy Brain for Nervous / CNS
               if (sys.id === 'nervous') {
@@ -174,16 +200,20 @@ function AnatomyStageContent() {
                     key={sys.id}
                     resetKey="z-anatomy-brain"
                     fallback={
-                      <ProceduralSystemSwitch systemId="nervous" opacity={layer.opacity} />
+                      isVisible ? (
+                        <ProceduralSystemSwitch systemId="nervous" opacity={layer.opacity} />
+                      ) : null
                     }
                   >
                     <Suspense
                       fallback={
-                        <ProceduralSystemSwitch systemId="nervous" opacity={layer.opacity} />
+                        isVisible ? (
+                          <ProceduralSystemSwitch systemId="nervous" opacity={layer.opacity} />
+                        ) : null
                       }
                     >
-                      <HighDetailBrain opacity={layer.opacity} />
-                      <SpinalNervousSystem opacity={layer.opacity} />
+                      <HighDetailBrain visible={isVisible} opacity={layer.opacity} />
+                      {isVisible && <SpinalNervousSystem opacity={layer.opacity} />}
                     </Suspense>
                   </GLBErrorBoundary>
                 );
@@ -199,6 +229,7 @@ function AnatomyStageContent() {
                   key={sys.id}
                   systemId={sys.id}
                   glbPath={glbPath}
+                  visible={isVisible}
                   opacity={layer.opacity}
                   fallback={
                     <ProceduralSystemSwitch systemId={sys.id} opacity={layer.opacity} />
@@ -207,13 +238,11 @@ function AnatomyStageContent() {
               );
             })}
           </group>
-
-          <AnatomyPins />
         </>
       )}
 
-      {/* Custom User-Dropped 3D Surface Landmark Pins */}
-      <CustomPins3D />
+      {/* Single-pass 3D-to-2D projector for z-10 DOM pin overlays */}
+      <PinProjector />
 
       {/* Real-time MRI/CT Anatomical Cross-Section Slicer Plane & Guide */}
       <ClippingPlaneVisual />
@@ -245,7 +274,6 @@ function AnatomyStageContent() {
 }
 
 export function AnatoLabScene() {
-  useGlbManifestLoader();
   useBrainManifestLoader();
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
 
@@ -276,7 +304,14 @@ export function AnatoLabScene() {
             }}
             onPointerMissed={() => {
               const state = useAnatoLabStore.getState();
-              if ((state.selectedId || state.unmappedSelection) && !state.isolatedId) {
+              if (
+                (state.selectedId ||
+                  state.selectedBrainNodeId !== null ||
+                  state.selectedSystemMesh ||
+                  state.unmappedSelection) &&
+                !state.isolatedId &&
+                !state.dropPinMode
+              ) {
                 selectStructure(null);
               }
             }}

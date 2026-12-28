@@ -9,6 +9,7 @@ import {
   type BrainManifestNode,
 } from '../data/brainManifest';
 import { BODY_SYSTEM_MAP, type BodySystemId } from '../data/systemsRegistry';
+import { GUIDED_TOURS, type GuidedTourStop } from '../data/guidedTours';
 
 export const GEMINI_KEY_STORAGE = 'anatolab_gemini_key';
 const TUTOR_CACHE_STORAGE = 'anatolab_tutor_cache_v1';
@@ -23,6 +24,11 @@ export interface TutorResponse {
   mentionedIds: string[];
 }
 
+export interface TutorHistoryTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
 export interface TutorRequestContext {
   prompt: string;
   focusedStructure: AnatomyStructure | null;
@@ -30,6 +36,7 @@ export interface TutorRequestContext {
   focusedSystemMeshLabel?: string | null;
   focusedSystemMeshSystem?: string | null;
   activeSystemIds: BodySystemId[];
+  history?: TutorHistoryTurn[];
 }
 
 export type TextSegment =
@@ -113,11 +120,16 @@ export function clearTutorCache(): void {
 function buildCacheKey(
   structureId: string | null,
   brainNodeId: number | null,
+  systemMeshLabel: string | null,
   prompt: string
 ): string {
   const normPrompt = prompt.trim().toLowerCase().replace(/\s+/g, ' ');
   const keyScope =
-    brainNodeId !== null ? `brain:${brainNodeId}` : structureId ?? 'general';
+    brainNodeId !== null
+      ? `brain:${brainNodeId}`
+      : systemMeshLabel
+        ? `mesh:${systemMeshLabel.trim().toLowerCase()}`
+        : structureId ?? 'general';
   return `${keyScope}::${normPrompt}`;
 }
 
@@ -377,11 +389,27 @@ function buildOfflineSbaq(structure: AnatomyStructure): { body: string; hiddenAn
   return { body, hiddenAnswer };
 }
 
+function findMatchingTourStop(brainNode: BrainManifestNode | null): GuidedTourStop | null {
+  if (!brainNode) return null;
+  const labelLower = brainNode.label.toLowerCase();
+  for (const tour of GUIDED_TOURS) {
+    for (const stop of tour.stops) {
+      if (!stop.brainQuery) continue;
+      const q = stop.brainQuery.toLowerCase();
+      if (labelLower === q || labelLower.includes(q) || q.includes(labelLower)) {
+        return stop;
+      }
+    }
+  }
+  return null;
+}
+
 function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
   const promptLower = ctx.prompt.trim().toLowerCase();
   const promptTarget = findStructureMentionedInPrompt(ctx.prompt);
   const structure = promptTarget ?? ctx.focusedStructure ?? ANATOMY_MAP['heart'];
   const brainNode = !promptTarget ? ctx.focusedBrainNode ?? null : null;
+  const matchingTourStop = findMatchingTourStop(brainNode);
 
   const brainHeader = brainNode
     ? `${brainNode.label} (${formatSideLabel(brainNode.side)} · ${brainNode.region})`
@@ -389,6 +417,12 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
       ? `${ctx.focusedSystemMeshLabel}${ctx.focusedSystemMeshSystem ? ` (${ctx.focusedSystemMeshSystem})` : ''}`
       : null;
   const ta2Breadcrumb = brainNode ? formatTa2Path(brainNode.ta2).join(' › ') : null;
+  const brainExtraNotes = [
+    brainNode?.parent ? `Parent Structure: ${brainNode.parent}` : null,
+    brainNode?.decussation ? `Pathway / Decussation: ${brainNode.decussation}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const relatedTags = structure.relatedIds
     .slice(0, 4)
@@ -416,8 +450,23 @@ function buildOfflineTutorResponse(ctx: TutorRequestContext): TutorResponse {
       .map((l) => `• ${l.title}: ${l.presentation}`)
       .join('\n');
 
+    if (brainNode && matchingTourStop) {
+      const body = `**${brainHeader}**${ta2Breadcrumb ? `\nTA2 Path: ${ta2Breadcrumb}` : ''}${
+        brainExtraNotes ? `\n${brainExtraNotes}` : ''
+      }\n\nClinical & Vascular Correlation:\n${matchingTourStop.narration}\n\nHigh-Yield Clinical Pearl:\n${matchingTourStop.pearl}\n\nAdjacent MBBS Region ([[${structure.id}]]):\n${lesionsList}${
+        relatedTags ? `\n\nExplore adjacent 3D structures: ${relatedTags}` : ''
+      }`;
+      return {
+        body,
+        source: 'offline',
+        mentionedIds: extractMentionedStructureIds(body),
+      };
+    }
+
     const heading = brainHeader
-      ? `${brainHeader}\nTA2 Path: ${ta2Breadcrumb || brainNode?.region}\n\nRegional Vascular & Clinical Profile ([[${structure.id}]]):`
+      ? `**${brainHeader}**\nTA2 Path: ${ta2Breadcrumb || brainNode?.region}${
+          brainExtraNotes ? `\n${brainExtraNotes}` : ''
+        }\n\nRegional Vascular & Clinical Context ([[${structure.id}]]):`
       : `Blood Supply of [[${structure.id}]]:`;
 
     const body = `${heading}\n${structure.bloodSupply}\n\nInnervation:\n${structure.innervation}\n\nClassic Clinical Lesions:\n${lesionsList}${
@@ -570,11 +619,20 @@ Active Body Systems: ${activeSystemNames || 'Nervous / CNS'}
 Focused 3D Structure:
 ${structureContext}`;
 
+  const recentHistory = (ctx.history ?? [])
+    .slice(-6)
+    .filter((turn) => turn.text.trim().length > 0)
+    .map((turn) => ({
+      role: turn.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: turn.text.slice(0, 1200) }],
+    }));
+
   return {
     system_instruction: {
       parts: [{ text: systemInstruction }],
     },
     contents: [
+      ...recentHistory,
       {
         role: 'user',
         parts: [{ text: ctx.prompt }],
@@ -591,32 +649,39 @@ export async function askAnatomyTutor(ctx: TutorRequestContext): Promise<TutorRe
   const apiKey = getEffectiveGeminiKey();
   const structureId = ctx.focusedStructure?.id ?? null;
   const brainNodeId = ctx.focusedBrainNode?.id ?? null;
+  const systemMeshLabel = ctx.focusedSystemMeshLabel ?? null;
+  const isFirstTurn = !ctx.history || ctx.history.length === 0;
 
   // 1. Offline Study Fallback if no API key is configured
   if (!apiKey) {
     return buildOfflineTutorResponse(ctx);
   }
 
-  // 2. Check localStorage cache first to save Gemini quota
-  const cacheKey = buildCacheKey(structureId, brainNodeId, ctx.prompt);
+  // 2. Check localStorage cache for first-turn queries to save Gemini quota
+  const cacheKey = buildCacheKey(structureId, brainNodeId, systemMeshLabel, ctx.prompt);
   const cache = readCache();
-  const cached = cache[cacheKey];
-  if (cached) {
-    const combined = `${cached.body}\n${cached.hiddenAnswer ?? ''}`;
-    return {
-      body: cached.body,
-      hiddenAnswer: cached.hiddenAnswer,
-      source: 'cache',
-      mentionedIds: extractMentionedStructureIds(combined),
-    };
+  if (isFirstTurn) {
+    const cached = cache[cacheKey];
+    if (cached) {
+      const combined = `${cached.body}\n${cached.hiddenAnswer ?? ''}`;
+      return {
+        body: cached.body,
+        hiddenAnswer: cached.hiddenAnswer,
+        source: 'cache',
+        mentionedIds: extractMentionedStructureIds(combined),
+      };
+    }
   }
 
-  // 3. Call Gemini REST API (gemini-2.5-flash-lite)
+  // 3. Call Gemini REST API (gemini-2.5-flash-lite) using header-based key auth
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(buildGeminiPromptPayload(ctx)),
     });
 
@@ -645,12 +710,14 @@ export async function askAnatomyTutor(ctx: TutorRequestContext): Promise<TutorRe
     const body = mainPart.trim();
     const hiddenAnswer = answerPart?.trim() || undefined;
 
-    cache[cacheKey] = {
-      body,
-      hiddenAnswer,
-      timestamp: Date.now(),
-    };
-    writeCache(cache);
+    if (isFirstTurn) {
+      cache[cacheKey] = {
+        body,
+        hiddenAnswer,
+        timestamp: Date.now(),
+      };
+      writeCache(cache);
+    }
 
     return {
       body,

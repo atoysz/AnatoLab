@@ -81,7 +81,16 @@ export function BottomToolbar() {
   const setSlicerDragging = useAnatoLabStore((s) => s.setSlicerDragging);
 
   const [slicerOpen, setSlicerOpen] = useState(false);
+  const prevSlicerModeRef = useRef<SlicerMode>(slicerMode);
   const pinImportRef = useRef<HTMLInputElement>(null);
+
+  // Auto-close the cutaway panel when slicerMode is reset externally (e.g., pressing R or Reset View)
+  useEffect(() => {
+    if (prevSlicerModeRef.current !== 'off' && slicerMode === 'off') {
+      setSlicerOpen(false);
+    }
+    prevSlicerModeRef.current = slicerMode;
+  }, [slicerMode]);
 
   // Desktop keyboard shortcuts (R, X, P, Esc) when not typing in an input
   useEffect(() => {
@@ -390,7 +399,7 @@ export function BottomToolbar() {
       <div
         role="toolbar"
         aria-label="3D Viewport and Dissection Controls"
-        className="anatolab-glass pointer-events-auto flex max-w-[96vw] items-center gap-1 overflow-x-auto rounded-2xl p-1.5 sm:gap-1"
+        className="anatolab-glass pointer-events-auto flex max-w-[96vw] items-center gap-0.5 overflow-x-auto rounded-2xl p-1 [scrollbar-width:none] sm:gap-1 sm:p-1.5 [&::-webkit-scrollbar]:hidden"
       >
         <button
           type="button"

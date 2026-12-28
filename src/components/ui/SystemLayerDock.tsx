@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   Eye,
   EyeOff,
+  Info,
   Layers,
   RotateCcw,
   User,
@@ -25,6 +26,7 @@ export function SystemLayerDock() {
   const showMannequin = useAnatoLabStore((s) => s.showMannequin);
   const mannequinOpacity = useAnatoLabStore((s) => s.mannequinOpacity);
   const viewPreset = useAnatoLabStore((s) => s.viewPreset);
+  const mode = useAnatoLabStore((s) => s.mode);
   const leftDockOpen = useAnatoLabStore((s) => s.leftDockOpen);
 
   const brainManifest = useAnatoLabStore((s) => s.brainManifest);
@@ -40,6 +42,7 @@ export function SystemLayerDock() {
   const resetDefaultLayers = useAnatoLabStore((s) => s.resetDefaultLayers);
   const setViewPreset = useAnatoLabStore((s) => s.setViewPreset);
   const setLeftDockOpen = useAnatoLabStore((s) => s.setLeftDockOpen);
+  const setCreditsModalOpen = useAnatoLabStore((s) => s.setCreditsModalOpen);
 
   const toggleNeuroSubLayer = useAnatoLabStore((s) => s.toggleNeuroSubLayer);
   const setHemisphereFilter = useAnatoLabStore((s) => s.setHemisphereFilter);
@@ -66,16 +69,16 @@ export function SystemLayerDock() {
 
   if (!leftDockOpen) {
     return (
-      <div className="pointer-events-none fixed top-[108px] left-3 z-20 sm:top-[82px] sm:left-4">
+      <div className="pointer-events-none fixed top-[112px] left-2.5 z-20 sm:top-[76px] sm:left-4">
         <button
           type="button"
           onClick={() => setLeftDockOpen(true)}
-          className="anatolab-glass pointer-events-auto inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:text-slate-100"
+          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-2 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
           aria-label="Open System Layers Dock"
         >
-          <Layers className="h-4 w-4 text-[#4F86E8]" />
+          <Layers className="h-3.5 w-3.5 text-[#4F86E8] sm:h-4 sm:w-4" />
           <span>Systems</span>
-          <span className="rounded-md bg-[#4F86E8]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#4F86E8]">
+          <span className="rounded-md bg-[#4F86E8]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#3B73D9] dark:text-blue-200">
             {visibleCount}/{BODY_SYSTEMS.length}
           </span>
         </button>
@@ -86,7 +89,9 @@ export function SystemLayerDock() {
   return (
     <aside
       aria-label="Body Systems & Camera Presets"
-      className="pointer-events-none fixed top-[108px] bottom-20 left-3 z-20 flex w-[282px] flex-col sm:top-[76px] sm:left-4 sm:w-[300px]"
+      className={`pointer-events-none fixed top-[112px] bottom-20 left-2.5 z-20 w-[282px] max-w-[calc(100vw-20px)] flex-col sm:top-[76px] sm:left-4 sm:w-[300px] ${
+        mode === 'ospe' ? 'hidden lg:flex' : 'flex'
+      }`}
     >
       <div className="anatolab-glass pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl">
         {/* Dock Header */}
@@ -394,9 +399,10 @@ export function SystemLayerDock() {
                     key={preset.id}
                     type="button"
                     onClick={() => setViewPreset(preset.id)}
+                    aria-pressed={active}
                     className={`rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
                       active
-                        ? 'bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30'
+                        ? 'bg-[#3B73D9] text-white shadow-sm shadow-[#3B73D9]/35 ring-1 ring-white/25 hover:bg-[#3366C7]'
                         : 'border border-slate-200/80 bg-white/70 text-slate-700 hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/70 dark:text-slate-200 dark:hover:border-[#4F86E8]/50'
                     }`}
                   >
@@ -405,6 +411,18 @@ export function SystemLayerDock() {
                 );
               })}
             </div>
+          </div>
+
+          {/* Mobile-accessible CC BY-SA 4.0 Credits Link */}
+          <div className="border-t border-slate-200/70 pt-2.5 sm:hidden dark:border-blue-300/12">
+            <button
+              type="button"
+              onClick={() => setCreditsModalOpen(true)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-[11px] font-semibold text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/70 dark:text-slate-300"
+            >
+              <Info className="h-3.5 w-3.5 text-[#4F86E8]" />
+              <span>3D Credits &amp; Attribution (CC BY-SA 4.0)</span>
+            </button>
           </div>
         </div>
       </div>

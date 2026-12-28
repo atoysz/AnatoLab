@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ExternalLink, Info, ShieldCheck, X } from 'lucide-react';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 
@@ -8,6 +9,17 @@ import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 export function CreditsModal() {
   const open = useAnatoLabStore((s) => s.creditsModalOpen);
   const setOpen = useAnatoLabStore((s) => s.setCreditsModalOpen);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, setOpen]);
 
   return (
     <>
@@ -31,6 +43,9 @@ export function CreditsModal() {
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="3D Anatomy Credits and Licensing"
             onClick={(e) => e.stopPropagation()}
             className="anatolab-glass w-full max-w-md rounded-2xl p-5"
           >

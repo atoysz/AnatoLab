@@ -52,7 +52,7 @@ export function LocalModelTreeDock() {
 
   if (!leftDockOpen) {
     return (
-      <div className="pointer-events-none fixed top-[108px] left-3 z-20 sm:top-[76px] sm:left-4">
+      <div className="pointer-events-none fixed top-[112px] left-2.5 z-20 sm:top-[76px] sm:left-4">
         <button
           type="button"
           onClick={() => setLeftDockOpen(true)}
@@ -72,7 +72,7 @@ export function LocalModelTreeDock() {
   return (
     <aside
       aria-label="Loaded GLB Sub-Mesh Tree"
-      className="pointer-events-none fixed top-[108px] bottom-20 left-3 z-20 flex w-[284px] flex-col sm:top-[76px] sm:left-4 sm:w-[304px]"
+      className="pointer-events-none fixed top-[112px] bottom-20 left-2.5 z-20 flex w-[284px] max-w-[calc(100vw-20px)] flex-col sm:top-[76px] sm:left-4 sm:w-[304px]"
     >
       <div className="anatolab-glass pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl">
         {/* Header */}

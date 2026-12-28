@@ -74,6 +74,15 @@ export function TopBar() {
     return m;
   }, []);
 
+  const totalSystemMeshCount = useMemo(
+    () =>
+      Object.values(discoveredSystemMeshes).reduce(
+        (sum, list) => sum + (list?.length ?? 0),
+        0
+      ),
+    [discoveredSystemMeshes]
+  );
+
   const results = useMemo<SearchResultItem[]>(() => {
     const q = query.trim().toLowerCase();
 
@@ -82,7 +91,7 @@ export function TopBar() {
         'thoracic-cage',
         'pectoralis-major',
         'heart',
-        'right-lung',
+        'right-lung-superior',
         'liver',
         'right-kidney',
         'frontal-lobe',
@@ -223,16 +232,16 @@ export function TopBar() {
   };
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-3 pt-3 sm:px-4 sm:pt-4">
-      <div className="anatolab-glass pointer-events-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 sm:flex-nowrap sm:gap-3 sm:px-4">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-2.5 pt-2.5 sm:px-4 sm:pt-4">
+      <div className="anatolab-glass pointer-events-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-2xl px-2.5 py-2 sm:flex-nowrap sm:gap-3 sm:px-4">
         {/* Left: Brand Badge + Subtle External Link to MedChamp */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30">
-              <Brain className="h-4 w-4" />
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30 sm:h-8 sm:w-8">
+              <Brain className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </div>
             <div className="leading-tight">
-              <span className="font-display text-sm font-bold tracking-tight text-slate-900 sm:text-[15px] dark:text-white">
+              <span className="font-display text-xs font-bold tracking-tight text-slate-900 sm:text-[15px] dark:text-white">
                 AnatoLab
               </span>
               <span className="ml-1.5 hidden rounded-md bg-[#4F86E8]/12 px-1.5 py-0.5 text-[10px] font-semibold text-[#4F86E8] lg:inline-block">
@@ -247,11 +256,12 @@ export function TopBar() {
             href="https://medchamp-study.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#4F86E8] dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-[#7EB0FF]"
+            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#4F86E8] sm:h-auto sm:px-2 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-[#7EB0FF]"
             title="Return to MedChamp V2"
+            aria-label="Return to MedChamp V2"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>MedChamp</span>
+            <span className="hidden sm:inline">MedChamp</span>
           </a>
         </div>
 
@@ -296,7 +306,7 @@ export function TopBar() {
           </div>
 
           {searchFocused && (
-            <div className="anatolab-glass anatolab-scroll absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl p-1.5">
+            <div className="anatolab-scroll absolute top-full right-0 left-0 z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200/90 bg-white/96 p-1.5 shadow-2xl backdrop-blur-xl sm:right-auto sm:left-1/2 sm:w-[390px] sm:-translate-x-1/2 dark:border-blue-300/20 dark:bg-[#0B172B]/96">
               {results.length === 0 ? (
                 <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
                   No structures matching &ldquo;{query}&rdquo;
@@ -305,7 +315,7 @@ export function TopBar() {
                 <>
                   <div className="px-2.5 pt-1 pb-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">
                     {query.trim()
-                      ? `Matches (${results.length} of ${brainManifest.length + ANATOMY_CATALOG.length})`
+                      ? `Matches (${results.length} of ${brainManifest.length + totalSystemMeshCount + ANATOMY_CATALOG.length})`
                       : 'Quick Jump — Full-Body Atlas'}
                   </div>
                   {results.map((item, idx) => {
@@ -347,7 +357,7 @@ export function TopBar() {
         </div>
 
         {/* Right: Load .glb + Mode Toggle + Theme Toggle */}
-        <div className="order-2 flex items-center gap-1.5 sm:order-3 sm:gap-2">
+        <div className="order-2 flex shrink-0 items-center gap-1 sm:order-3 sm:gap-2">
           <input
             ref={fileInputRef}
             type="file"
@@ -359,12 +369,12 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/80 bg-white/80 px-2.5 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/45 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-200 dark:hover:border-[#4F86E8]/50 dark:hover:text-blue-300"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/80 bg-white/80 px-2 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/45 hover:text-[#4F86E8] sm:h-9 sm:px-2.5 dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-200 dark:hover:border-[#4F86E8]/50 dark:hover:text-blue-300"
             title="Preview any local Z-Anatomy, BodyParts3D, NIH 3D, or Mint .glb/.gltf model (or drag & drop)"
+            aria-label="Load local .glb or .gltf model"
           >
             <Upload className="h-3.5 w-3.5 text-[#4F86E8]" />
             <span className="hidden md:inline">Load .glb</span>
-            <span className="md:hidden">.glb</span>
           </button>
 
           {localModel && (
@@ -388,9 +398,9 @@ export function TopBar() {
               role="tab"
               aria-selected={mode === 'explore'}
               onClick={() => setMode('explore')}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 py-1 text-[11px] font-semibold transition sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 mode === 'explore'
-                  ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
+                  ? 'bg-white text-[#3B73D9] shadow-xs dark:bg-[#3B73D9] dark:text-white'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
@@ -402,9 +412,9 @@ export function TopBar() {
               role="tab"
               aria-selected={mode === 'ospe'}
               onClick={() => setMode('ospe')}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 py-1 text-[11px] font-semibold transition sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 mode === 'ospe'
-                  ? 'bg-white text-[#4F86E8] shadow-xs dark:bg-[#4F86E8] dark:text-white'
+                  ? 'bg-white text-[#3B73D9] shadow-xs dark:bg-[#3B73D9] dark:text-white'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
               }`}
             >
@@ -419,7 +429,7 @@ export function TopBar() {
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Switch to Pastel Light' : 'Switch to Midnight Dark'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:h-9 sm:w-9 dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>

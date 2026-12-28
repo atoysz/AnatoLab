@@ -78,6 +78,27 @@ export function syncAnatomyClipPlane(
 }
 
 /**
+ * Returns true if a 3D world-space hit point lies on the clipped (invisible) side
+ * of the active MRI/CT cutaway plane so raycasters ignore invisible cut-away halves.
+ */
+export function isPointClipped(
+  point: THREE.Vector3 | [number, number, number],
+  slicerMode: SlicerMode
+): boolean {
+  if (slicerMode === 'off') return false;
+  if (Array.isArray(point)) {
+    return (
+      ANATOMY_CLIP_PLANE.normal.x * point[0] +
+        ANATOMY_CLIP_PLANE.normal.y * point[1] +
+        ANATOMY_CLIP_PLANE.normal.z * point[2] +
+        ANATOMY_CLIP_PLANE.constant <
+      -0.0005
+    );
+  }
+  return ANATOMY_CLIP_PLANE.distanceToPoint(point) < -0.0005;
+}
+
+/**
  * Returns a helpful MBBS anatomical level label for Full-Body Axial slicing.
  */
 export function getAnatomicalSliceLevel(

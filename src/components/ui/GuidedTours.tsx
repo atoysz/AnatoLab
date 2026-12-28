@@ -20,6 +20,8 @@ export function GuidedTours() {
 
   const setActiveTourState = useAnatoLabStore((s) => s.setActiveTourState);
   const applyTourSystems = useAnatoLabStore((s) => s.applyTourSystems);
+  const resetDefaultLayers = useAnatoLabStore((s) => s.resetDefaultLayers);
+  const resetNeuroSubLayers = useAnatoLabStore((s) => s.resetNeuroSubLayers);
   const selectBrainNode = useAnatoLabStore((s) => s.selectBrainNode);
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
   const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
@@ -279,11 +281,15 @@ export function GuidedTours() {
         {isLast ? (
           <button
             type="button"
-            onClick={() => setActiveTourState(null, 0)}
+            onClick={() => {
+              setActiveTourState(null, 0);
+              resetNeuroSubLayers();
+              resetDefaultLayers();
+            }}
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
-            <span>Finish Tour</span>
+            <span>Finish &amp; Restore</span>
           </button>
         ) : (
           <button

@@ -26,9 +26,70 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const GENERIC_ANATOMY_WORDS = new Set([
+  'left',
+  'right',
+  'upper',
+  'lower',
+  'superior',
+  'inferior',
+  'middle',
+  'anterior',
+  'posterior',
+  'lateral',
+  'medial',
+  'major',
+  'minor',
+  'main',
+  'primary',
+  'common',
+  'thoracic',
+  'abdominal',
+  'pelvic',
+  'bilateral',
+  'lobe',
+  'bones',
+  'bone',
+  'muscles',
+  'muscle',
+  'nerve',
+  'nerves',
+  'artery',
+  'arterial',
+  'vein',
+  'gland',
+  'tree',
+  'wall',
+  'limb',
+  'skeleton',
+  'system',
+  'duct',
+  'girdle',
+  'cage',
+  'column',
+  'cord',
+  'plexus',
+  'loop',
+  'small',
+  'large',
+]);
+
 function scrubStructureName(text: string, structure: AnatomyStructure): string {
   const shortName = structure.name.replace(/\s*\(.*?\)\s*/g, '').trim();
-  const candidates = [structure.name, shortName, structure.latinName]
+  const subParts = shortName
+    .split(/[—–\-&/,]+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length >= 4 && !GENERIC_ANATOMY_WORDS.has(p.toLowerCase()));
+
+  // Also scrub distinctive standalone organ nouns (e.g., "bladder", "kidney", "stomach", "spleen")
+  const distinctiveWords = shortName
+    .split(/[\s—–\-&/,]+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 5 && !GENERIC_ANATOMY_WORDS.has(w.toLowerCase()));
+
+  const candidates = Array.from(
+    new Set([structure.name, shortName, structure.latinName, ...subParts, ...distinctiveWords])
+  )
     .filter((s) => s.length >= 4)
     .sort((a, b) => b.length - a.length);
 
@@ -37,7 +98,7 @@ function scrubStructureName(text: string, structure: AnatomyStructure): string {
     const rx = new RegExp(`\\b${escapeRegExp(term)}\\b`, 'gi');
     out = out.replace(rx, 'this structure');
   }
-  return out;
+  return out.replace(/\bthis structure(\s+this structure)+/gi, 'this structure');
 }
 
 function truncateClean(text: string, maxLen = 132): string {
@@ -65,10 +126,17 @@ function pickDistractors(
   const sameSystem = shuffle(
     pool.filter((s) => s.id !== target.id && s.system === target.system)
   );
-  const otherSystems = shuffle(
-    ANATOMY_CATALOG.filter((s) => s.id !== target.id && s.system !== target.system)
+  const sameRegion = shuffle(
+    ANATOMY_CATALOG.filter(
+      (s) => s.id !== target.id && s.system !== target.system && s.region === target.region
+    )
   );
-  return [...sameSystem, ...otherSystems].slice(0, count);
+  const otherSystems = shuffle(
+    ANATOMY_CATALOG.filter(
+      (s) => s.id !== target.id && s.system !== target.system && s.region !== target.region
+    )
+  );
+  return [...sameSystem, ...sameRegion, ...otherSystems].slice(0, count);
 }
 
 /**

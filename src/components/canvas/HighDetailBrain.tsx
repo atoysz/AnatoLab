@@ -7,28 +7,42 @@ import {
   type BrainManifestFile,
   type RawBrainCategory,
 } from '../../data/brainManifest';
+import { BODY_SYSTEM_MAP, type BodySystemId } from '../../data/systemsRegistry';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
 import { matchMeshToCatalog } from '../../data/meshMatcher';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
-import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
+import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
 import { Z_ANATOMY_WORLD_OFFSET, Z_ANATOMY_WORLD_SCALE } from './FullBodyGLBLoader';
 
 const BRAIN_GLB_URL = '/models/brain.glb';
 const DRACO_DECODER_PATH = '/draco/';
 
 /**
- * Fetches `/models/manifest.json` (437 Z-Anatomy TA2 brain structures) once on mount.
+ * Fetches `/models/manifest.json` (437 Z-Anatomy TA2 brain structures + optional system GLB map)
+ * once on mount, avoiding duplicate network downloads.
  */
 export function useBrainManifestLoader() {
   const setBrainManifest = useAnatoLabStore((s) => s.setBrainManifest);
+  const setAvailableGlbSystems = useAnatoLabStore((s) => s.setAvailableGlbSystems);
 
   useEffect(() => {
     let cancelled = false;
     fetch('/models/manifest.json', { cache: 'no-cache' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: BrainManifestFile | null) => {
-        if (cancelled || !data?.nodes || !Array.isArray(data.nodes)) return;
-        setBrainManifest(data.nodes);
+      .then((data: (BrainManifestFile & { models?: Record<string, string> }) | null) => {
+        if (cancelled || !data) return;
+        if (Array.isArray(data.nodes)) {
+          setBrainManifest(data.nodes);
+        }
+        if (data.models && typeof data.models === 'object') {
+          const valid: Partial<Record<BodySystemId, string>> = {};
+          for (const [key, value] of Object.entries(data.models)) {
+            if (key in BODY_SYSTEM_MAP && typeof value === 'string' && value.trim().length > 0) {
+              valid[key as BodySystemId] = value.trim();
+            }
+          }
+          setAvailableGlbSystems(valid);
+        }
       })
       .catch(() => {
         // Manifest absent — keep graceful fallback
@@ -36,7 +50,7 @@ export function useBrainManifestLoader() {
     return () => {
       cancelled = true;
     };
-  }, [setBrainManifest]);
+  }, [setBrainManifest, setAvailableGlbSystems]);
 }
 
 interface BrainMeshMeta {
@@ -48,6 +62,10 @@ interface BrainMeshMeta {
   bxRegion: string;
   matchedCatalogId: string | null;
   clonedMaterials: THREE.Material[];
+  baseOpacity: number;
+  baseEmissiveHex: string;
+  baseEmissiveIntensity: number;
+  hasPriorityHighlight: boolean;
 }
 
 function readNodeExtras(obj: THREE.Object3D): Record<string, unknown> {
@@ -67,6 +85,7 @@ function normalizeSide(raw: unknown): 'left' | 'right' | 'median' {
 }
 
 interface HighDetailBrainProps {
+  visible?: boolean;
   opacity: number;
 }
 
@@ -76,9 +95,10 @@ interface HighDetailBrainProps {
  * ventricles, Circle of Willis arteries, dural venous sinuses, cranial nerves I–XII, meninges)
  * aligned 1:1 inside the Full-Body Mannequin cranial vault.
  */
-export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
+export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProps) {
   const gltf = useGLTF(BRAIN_GLB_URL, DRACO_DECODER_PATH);
   const groupRef = useRef<THREE.Group>(null);
+  const prevHoveredBxIdRef = useRef<number | null>(null);
 
   const appMode = useAnatoLabStore((s) => s.mode);
   const ospe = useAnatoLabStore((s) => s.ospe);
@@ -100,6 +120,7 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
   const selectBrainNode = useAnatoLabStore((s) => s.selectBrainNode);
   const setHoveredBrainNode = useAnatoLabStore((s) => s.setHoveredBrainNode);
   const submitOspeFindClick = useAnatoLabStore((s) => s.submitOspeFindClick);
+  const setOspeUnmappedClickHint = useAnatoLabStore((s) => s.setOspeUnmappedClickHint);
   const openPendingPinDrop = useAnatoLabStore((s) => s.openPendingPinDrop);
   const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
 
@@ -161,6 +182,10 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
         bxRegion,
         matchedCatalogId,
         clonedMaterials: clonedList,
+        baseOpacity: 1,
+        baseEmissiveHex: '#000000',
+        baseEmissiveIntensity: 0,
+        hasPriorityHighlight: false,
       });
       meshByBxId.set(bxId, obj);
     });
@@ -214,6 +239,7 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
   }, [brainFocusNonce, selectedBrainNodeId, prepared, flyCameraTo]);
 
   // Synchronize visibility, sub-layers, hemisphere filter, cortex peel, Fade Others, Hide Selected, X-Ray, OSPE & Clipping Plane
+  // (Hover state is handled separately in O(1) below to prevent 437-mesh traversals on pointer move)
   useEffect(() => {
     const clipPlanes = slicerMode !== 'off' ? ACTIVE_CLIP_PLANES : EMPTY_CLIP_PLANES;
     const isSlicing = slicerMode !== 'off';
@@ -248,6 +274,8 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
         (isolatedId === 'spinal-cord' || isolatedId === 'brachial-plexus')
     );
 
+    const currentHoveredId = useAnatoLabStore.getState().hoveredBrainNode?.id ?? null;
+
     prepared.root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const meta = prepared.metaByUuid.get(obj.uuid);
@@ -268,7 +296,6 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
         selectedBrainNodeId === null &&
         Boolean(selectedId) &&
         meta.matchedCatalogId === selectedId;
-      const isHovered = hoveredBrainNode?.id === meta.bxId;
 
       const isOspeCorrect = Boolean(
         ospeFeedback && meta.matchedCatalogId === ospeFeedback.targetId
@@ -302,9 +329,9 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
             !isSelectedExact
         );
 
-      let effOpacity = opacity;
+      let effOpacity = visible ? opacity : 0;
 
-      if (!subLayerVisible || !sideVisible || hiddenByIsolate || isHiddenByDissection) {
+      if (!visible || !subLayerVisible || !sideVisible || hiddenByIsolate || isHiddenByDissection) {
         effOpacity = 0;
       } else if (hasAnyFadeTarget) {
         effOpacity = isSelectedExact || isSelectedCatalog ? 1 : 0.15;
@@ -329,53 +356,81 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
         }
 
         // Pop highlighted/selected mesh slightly
-        if (isSelectedExact || isHovered || isOspeCorrect || isOspeWrong || isOspePinned) {
+        if (isSelectedExact || isOspeCorrect || isOspeWrong || isOspePinned) {
           effOpacity = Math.max(effOpacity, Math.min(1, opacity + 0.15));
         }
       }
 
-      obj.visible = effOpacity > 0.01;
-      const isTransparent = effOpacity < 0.99;
+      let baseEmissiveHex = '#000000';
+      let baseEmissiveIntensity = 0;
+      let hasPriorityHighlight = false;
+
+      if (isOspeCorrect) {
+        baseEmissiveHex = '#10B981';
+        baseEmissiveIntensity = 0.65;
+        hasPriorityHighlight = true;
+      } else if (isOspeWrong) {
+        baseEmissiveHex = '#EF4444';
+        baseEmissiveIntensity = 0.65;
+        hasPriorityHighlight = true;
+      } else if (isOspePinned) {
+        baseEmissiveHex = '#4F86E8';
+        baseEmissiveIntensity = 0.55;
+        hasPriorityHighlight = true;
+      } else if (isSelectedExact) {
+        baseEmissiveHex = '#4F86E8';
+        baseEmissiveIntensity = 0.52;
+        hasPriorityHighlight = true;
+      } else if (isSelectedCatalog) {
+        baseEmissiveHex = '#F59E0B';
+        baseEmissiveIntensity = 0.36;
+        hasPriorityHighlight = true;
+      }
+
+      meta.baseOpacity = effOpacity;
+      meta.baseEmissiveHex = baseEmissiveHex;
+      meta.baseEmissiveIntensity = baseEmissiveIntensity;
+      meta.hasPriorityHighlight = hasPriorityHighlight;
+
+      const isHovered = currentHoveredId === meta.bxId && effOpacity > 0.01;
+      const finalOpacity = isHovered ? Math.max(effOpacity, Math.min(1, opacity + 0.15)) : effOpacity;
+
+      obj.visible = finalOpacity > 0.01;
+      const isTransparent = finalOpacity < 0.99;
+      const nextSide = isSlicing ? THREE.DoubleSide : THREE.FrontSide;
 
       for (const mat of meta.clonedMaterials) {
+        const shaderKeyChanged =
+          mat.transparent !== isTransparent ||
+          mat.side !== nextSide ||
+          (mat.clippingPlanes?.length ?? 0) !== clipPlanes.length;
+
         mat.transparent = isTransparent;
-        mat.opacity = effOpacity;
+        mat.opacity = finalOpacity;
         mat.depthWrite = !isTransparent;
         mat.clippingPlanes = clipPlanes;
         mat.clipShadows = isSlicing;
-        mat.side = isSlicing ? THREE.DoubleSide : THREE.FrontSide;
+        mat.side = nextSide;
 
         if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
           const std = mat as THREE.MeshStandardMaterial;
-          if (isOspeCorrect) {
-            std.emissive.set('#10B981');
-            std.emissiveIntensity = 0.65;
-          } else if (isOspeWrong) {
-            std.emissive.set('#EF4444');
-            std.emissiveIntensity = 0.65;
-          } else if (isOspePinned) {
-            std.emissive.set('#4F86E8');
-            std.emissiveIntensity = 0.55;
-          } else if (isSelectedExact) {
-            std.emissive.set('#4F86E8');
-            std.emissiveIntensity = 0.52;
-          } else if (isSelectedCatalog) {
-            std.emissive.set('#F59E0B');
-            std.emissiveIntensity = 0.36;
-          } else if (isHovered) {
+          if (isHovered && !hasPriorityHighlight) {
             std.emissive.set('#60A5FA');
             std.emissiveIntensity = 0.38;
           } else {
-            std.emissive.set('#000000');
-            std.emissiveIntensity = 0;
+            std.emissive.set(baseEmissiveHex);
+            std.emissiveIntensity = baseEmissiveIntensity;
           }
         }
 
-        mat.needsUpdate = true;
+        if (shaderKeyChanged) {
+          mat.needsUpdate = true;
+        }
       }
     });
   }, [
     prepared,
+    visible,
     opacity,
     neuroSubLayers,
     hemisphereFilter,
@@ -390,11 +445,55 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
     hiddenMeshKeys,
     selectedSystemMesh,
     selectedBrainNodeId,
-    hoveredBrainNode,
   ]);
 
+  // O(1) hover emissive update: mutates only the previously hovered and newly hovered mesh
+  useEffect(() => {
+    const applyHover = (bxId: number | null, hovering: boolean) => {
+      if (bxId === null) return;
+      const mesh = prepared.meshByBxId.get(bxId);
+      if (!mesh) return;
+      const meta = prepared.metaByUuid.get(mesh.uuid);
+      if (!meta || meta.baseOpacity <= 0.01) return;
+
+      const targetOpacity = hovering
+        ? Math.max(meta.baseOpacity, Math.min(1, opacity + 0.15))
+        : meta.baseOpacity;
+      const isTransparent = targetOpacity < 0.99;
+
+      for (const mat of meta.clonedMaterials) {
+        const transpChanged = mat.transparent !== isTransparent;
+        mat.transparent = isTransparent;
+        mat.opacity = targetOpacity;
+        mat.depthWrite = !isTransparent;
+        if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (hovering && !meta.hasPriorityHighlight) {
+            std.emissive.set('#60A5FA');
+            std.emissiveIntensity = 0.38;
+          } else {
+            std.emissive.set(meta.baseEmissiveHex);
+            std.emissiveIntensity = meta.baseEmissiveIntensity;
+          }
+        }
+        if (transpChanged) {
+          mat.needsUpdate = true;
+        }
+      }
+    };
+
+    const nextId = hoveredBrainNode?.id ?? null;
+    if (prevHoveredBxIdRef.current !== nextId) {
+      applyHover(prevHoveredBxIdRef.current, false);
+      applyHover(nextId, true);
+      prevHoveredBxIdRef.current = nextId;
+    }
+  }, [hoveredBrainNode, prepared, opacity]);
+
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
-    if (!(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    if (!visible || !(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
     const meta = prepared.metaByUuid.get(e.object.uuid);
     if (!meta) return;
@@ -408,9 +507,7 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
     });
 
     if (typeof document !== 'undefined') {
-      document.body.style.cursor = useAnatoLabStore.getState().dropPinMode
-        ? 'crosshair'
-        : 'pointer';
+      document.body.style.cursor = state.dropPinMode ? 'crosshair' : 'pointer';
     }
   };
 
@@ -427,12 +524,13 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    if (!visible || !(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
+    if (e.delta > 5) return;
     const meta = prepared.metaByUuid.get(e.object.uuid);
     if (!meta) return;
-
-    const state = useAnatoLabStore.getState();
 
     // 1. Drop Pin Mode: place custom numbered landmark at exact raycast hit point
     if (state.dropPinMode) {
@@ -445,8 +543,14 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
 
     // 2. Active OSPE Exam Mode
     if (state.mode === 'ospe' && state.ospe.phase === 'active') {
-      if (state.ospe.drillMode === 'find-3d' && meta.matchedCatalogId) {
-        submitOspeFindClick(meta.matchedCatalogId);
+      if (state.ospe.drillMode === 'find-3d') {
+        if (meta.matchedCatalogId) {
+          submitOspeFindClick(meta.matchedCatalogId);
+        } else {
+          setOspeUnmappedClickHint(
+            `"${meta.bxLabel}" isn't a tested MBBS catalog landmark — click a major lobe, brainstem, or organ region.`
+          );
+        }
       }
       return;
     }
@@ -476,6 +580,7 @@ export function HighDetailBrain({ opacity }: HighDetailBrainProps) {
     <group
       ref={groupRef}
       name="high-detail-z-anatomy-brain"
+      visible={visible}
       position={prepared.alignedPosition}
       scale={[prepared.brainScale, prepared.brainScale, prepared.brainScale]}
       onPointerOver={handlePointerOver}

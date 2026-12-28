@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
-import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
+import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
 
 interface StructureRenderProps {
   materialProps: {
@@ -191,12 +191,12 @@ export function InteractiveStructure({
   };
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
     setHoveredId(id);
     if (typeof document !== 'undefined') {
-      document.body.style.cursor = useAnatoLabStore.getState().dropPinMode
-        ? 'crosshair'
-        : 'pointer';
+      document.body.style.cursor = state.dropPinMode ? 'crosshair' : 'pointer';
     }
   };
 
@@ -211,8 +211,10 @@ export function InteractiveStructure({
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation();
     const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
+    e.stopPropagation();
+    if (e.delta > 5) return;
     if (state.dropPinMode) {
       openPendingPinDrop(
         [e.point.x, e.point.y, e.point.z],

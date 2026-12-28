@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
@@ -36,21 +36,29 @@ export function BodyMannequin() {
   }, []);
 
   const headGeo = useMemo(() => {
+    // Calibrated directly to Z-Anatomy skeletal cranium apex (world y ≈ 0.833) with subtle scalp contour
     const pts = [
       new THREE.Vector2(0.048, 0.56),
-      new THREE.Vector2(0.052, 0.61),
-      new THREE.Vector2(0.072, 0.65),
-      new THREE.Vector2(0.095, 0.72),
-      new THREE.Vector2(0.098, 0.78),
-      new THREE.Vector2(0.082, 0.84),
-      new THREE.Vector2(0.044, 0.87),
-      new THREE.Vector2(0.001, 0.878),
+      new THREE.Vector2(0.052, 0.605),
+      new THREE.Vector2(0.070, 0.645),
+      new THREE.Vector2(0.088, 0.705),
+      new THREE.Vector2(0.090, 0.762),
+      new THREE.Vector2(0.075, 0.812),
+      new THREE.Vector2(0.040, 0.840),
+      new THREE.Vector2(0.001, 0.848),
     ];
     const geo = new THREE.LatheGeometry(pts, 32);
-    geo.scale(0.92, 1, 1.08);
+    geo.scale(0.92, 1, 1.06);
     geo.computeVertexNormals();
     return geo;
   }, []);
+
+  useEffect(() => {
+    return () => {
+      torsoGeo.dispose();
+      headGeo.dispose();
+    };
+  }, [torsoGeo, headGeo]);
 
   if (!showMannequin || mannequinOpacity <= 0.01) return null;
 
@@ -87,18 +95,18 @@ export function BodyMannequin() {
   return (
     <group name="body-mannequin" raycast={() => null}>
       <mesh geometry={headGeo} position={[0, 0, 0.005]} raycast={() => null}>
-        <meshPhysicalMaterial {...materialProps} />
+        <meshStandardMaterial {...materialProps} />
       </mesh>
 
       <mesh geometry={torsoGeo} raycast={() => null}>
-        <meshPhysicalMaterial {...materialProps} />
+        <meshStandardMaterial {...materialProps} />
       </mesh>
 
       {sides.map((side) => (
         <group key={side}>
           <mesh position={[side * 0.205, 0.485, 0]} scale={[1.05, 0.95, 0.92]} raycast={() => null}>
             <sphereGeometry args={[0.058, 20, 16]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh
@@ -107,7 +115,7 @@ export function BodyMannequin() {
             raycast={() => null}
           >
             <capsuleGeometry args={[0.043, 0.21, 10, 18]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh
@@ -116,7 +124,7 @@ export function BodyMannequin() {
             raycast={() => null}
           >
             <capsuleGeometry args={[0.034, 0.21, 10, 18]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh
@@ -126,7 +134,7 @@ export function BodyMannequin() {
             raycast={() => null}
           >
             <sphereGeometry args={[0.038, 16, 14]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh
@@ -135,12 +143,12 @@ export function BodyMannequin() {
             raycast={() => null}
           >
             <capsuleGeometry args={[0.068, 0.29, 12, 20]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh position={[side * 0.095, -0.455, 0.01]} raycast={() => null}>
             <sphereGeometry args={[0.052, 16, 14]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh
@@ -149,7 +157,7 @@ export function BodyMannequin() {
             raycast={() => null}
           >
             <capsuleGeometry args={[0.044, 0.29, 10, 18]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
 
           <mesh
@@ -158,7 +166,7 @@ export function BodyMannequin() {
             raycast={() => null}
           >
             <sphereGeometry args={[0.045, 16, 12]} />
-            <meshPhysicalMaterial {...materialProps} />
+            <meshStandardMaterial {...materialProps} />
           </mesh>
         </group>
       ))}

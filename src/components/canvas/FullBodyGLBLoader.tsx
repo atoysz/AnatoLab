@@ -9,7 +9,7 @@ import {
   useAnatoLabStore,
   type DiscoveredSystemMesh,
 } from '../../store/useAnatoLabStore';
-import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
+import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
 import { GLBErrorBoundary } from './GLBSystemLoader';
 
 const DRACO_DECODER_PATH = '/draco/';
@@ -24,8 +24,12 @@ const DRACO_DECODER_PATH = '/draco/';
 export const Z_ANATOMY_WORLD_OFFSET: [number, number, number] = [0, -0.872, 0.012];
 export const Z_ANATOMY_WORLD_SCALE = 1.0;
 
-// Module-level probe cache so each system's .glb path is checked at most once per session
-const glbProbeCache = new Map<string, boolean>();
+// Module-level probe cache: pre-seed bundled Z-Anatomy full-body GLBs so they load immediately with zero HEAD probes
+const glbProbeCache = new Map<string, boolean>([
+  ['/models/skeletal.glb', true],
+  ['/models/muscular.glb', true],
+  ['/models/cardiovascular.glb', true],
+]);
 
 async function checkGlbExists(glbPath: string): Promise<boolean> {
   if (glbProbeCache.has(glbPath)) {
@@ -53,15 +57,31 @@ async function checkGlbExists(glbPath: string): Promise<boolean> {
 }
 
 /**
- * Detects Z-Anatomy Unity helper gizmos (Cross Section planes, .j/.i label markers,
- * and .o/.e origin-insertion decal patches) so only clean anatomical geometry renders.
+ * Returns the original unsanitized glTF node name preserved by Three.js GLTFLoader
+ * (`obj.userData.name`), falling back to `obj.name`. GLTFLoader strips dots from
+ * `obj.name` (turning "Cranium.j" into "Craniumj" and "Humerus.r" into "Humerusr"),
+ * so reading `userData.name` is essential for Z-Anatomy suffix detection & parsing.
+ */
+function getOriginalNodeName(obj: THREE.Object3D | null): string {
+  if (!obj) return '';
+  if (typeof obj.userData?.name === 'string' && obj.userData.name.trim()) {
+    return obj.userData.name.trim();
+  }
+  return (obj.name || '').trim();
+}
+
+/**
+ * Detects Z-Anatomy Unity helper gizmos (Cross Section planes, "Take a picture" rig,
+ * .j/.i horizontal leader-line & label markers, and .o/.e origin-insertion decal patches)
+ * so only clean anatomical geometry renders.
  */
 function isZAnatomyHelperMesh(obj: THREE.Object3D): boolean {
   let curr: THREE.Object3D | null = obj;
   while (curr) {
-    const n = (curr.name || '').trim();
+    const n = getOriginalNodeName(curr);
     if (
-      /^Cross\s*Section/i.test(n) ||
+      /^Cross[\s_]*Section/i.test(n) ||
+      /^Take[\s_]*a[\s_]*picture/i.test(n) ||
       /\.(j|i)$/i.test(n) ||
       /\.[oe]\d*[lr]$/i.test(n)
     ) {
@@ -124,17 +144,23 @@ interface MeshRecord {
   info: DiscoveredSystemMesh;
   clonedMaterials: THREE.Material[];
   hasNegativeScale: boolean;
+  baseOpacity: number;
+  baseEmissiveHex: string;
+  baseEmissiveIntensity: number;
+  hasPriorityHighlight: boolean;
 }
 
 interface FullBodyGLBModelProps {
   systemId: BodySystemId;
   glbPath: string;
+  visible?: boolean;
   opacity: number;
 }
 
-function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps) {
+function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBodyGLBModelProps) {
   const gltf = useGLTF(glbPath, DRACO_DECODER_PATH);
   const groupRef = useRef<THREE.Group>(null);
+  const prevHoveredKeyRef = useRef<string | null>(null);
 
   const appMode = useAnatoLabStore((s) => s.mode);
   const ospe = useAnatoLabStore((s) => s.ospe);
@@ -153,6 +179,7 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
   const selectSystemMesh = useAnatoLabStore((s) => s.selectSystemMesh);
   const setHoveredSystemMesh = useAnatoLabStore((s) => s.setHoveredSystemMesh);
   const submitOspeFindClick = useAnatoLabStore((s) => s.submitOspeFindClick);
+  const setOspeUnmappedClickHint = useAnatoLabStore((s) => s.setOspeUnmappedClickHint);
   const openPendingPinDrop = useAnatoLabStore((s) => s.openPendingPinDrop);
   const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
 
@@ -197,8 +224,8 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
 
       const rawName =
         (typeof extras.bx_label === 'string' && extras.bx_label) ||
-        obj.name ||
-        obj.parent?.name ||
+        getOriginalNodeName(obj) ||
+        getOriginalNodeName(obj.parent) ||
         `${systemId}_mesh_${idx}`;
 
       const parsed = parseZAnatomyMeshName(rawName, idx);
@@ -235,6 +262,10 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
         info,
         clonedMaterials: clonedList,
         hasNegativeScale,
+        baseOpacity: 1,
+        baseEmissiveHex: '#000000',
+        baseEmissiveIntensity: 0,
+        hasPriorityHighlight: false,
       };
 
       recordsByUuid.set(obj.uuid, record);
@@ -318,7 +349,8 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
     );
   }, [systemMeshFocusNonce, selectedSystemMesh, systemId, prepared, flyCameraTo]);
 
-  // Synchronize Fade Others, Hide Selected, X-Ray, Isolate, OSPE, Hover & Cutaway Slicer
+  // Synchronize Fade Others, Hide Selected, X-Ray, Isolate, OSPE & Cutaway Slicer
+  // (Hover emissive updates are handled in O(1) below to prevent full-system traversals on pointer move)
   useEffect(() => {
     const clipPlanes = slicerMode !== 'off' ? ACTIVE_CLIP_PLANES : EMPTY_CLIP_PLANES;
     const isSlicing = slicerMode !== 'off';
@@ -332,10 +364,13 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
       fadeOthersMode &&
       Boolean(selectedSystemMesh || selectedId || selectedBrainNodeId !== null);
 
+    const currentHoveredKey = useAnatoLabStore.getState().hoveredSystemMesh?.key ?? null;
+
     prepared.recordsByUuid.forEach((rec) => {
       const { mesh, info, clonedMaterials } = rec;
 
       const isHidden =
+        !visible ||
         hiddenSet.has(info.key) ||
         (Boolean(info.matchedCatalogId) && hiddenSet.has(`catalog:${info.matchedCatalogId}`));
 
@@ -347,7 +382,6 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
         Boolean(selectedId) &&
         info.matchedCatalogId === selectedId;
       const isSelected = isSelectedExact || isSelectedCatalog;
-      const isHovered = hoveredSystemMesh?.key === info.key;
 
       const isOspeCorrect = Boolean(
         ospeFeedback && info.matchedCatalogId === ospeFeedback.targetId
@@ -382,50 +416,77 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
         if (xrayMode && !isSelected && !isOspeCorrect && !isOspePinned) {
           effOpacity = Math.min(effOpacity, 0.22);
         }
-        if (isSelected || isHovered || isOspeCorrect || isOspeWrong || isOspePinned) {
+        if (isSelected || isOspeCorrect || isOspeWrong || isOspePinned) {
           effOpacity = Math.max(effOpacity, Math.min(1, opacity + 0.16));
         }
       }
 
-      mesh.visible = effOpacity > 0.01;
-      const isTransparent = effOpacity < 0.99;
+      let baseEmissiveHex = '#000000';
+      let baseEmissiveIntensity = 0;
+      let hasPriorityHighlight = false;
+
+      if (isOspeCorrect) {
+        baseEmissiveHex = '#10B981';
+        baseEmissiveIntensity = 0.62;
+        hasPriorityHighlight = true;
+      } else if (isOspeWrong) {
+        baseEmissiveHex = '#EF4444';
+        baseEmissiveIntensity = 0.62;
+        hasPriorityHighlight = true;
+      } else if (isOspePinned) {
+        baseEmissiveHex = '#4F86E8';
+        baseEmissiveIntensity = 0.48;
+        hasPriorityHighlight = true;
+      } else if (isSelected) {
+        baseEmissiveHex = '#4F86E8';
+        baseEmissiveIntensity = 0.48;
+        hasPriorityHighlight = true;
+      }
+
+      rec.baseOpacity = effOpacity;
+      rec.baseEmissiveHex = baseEmissiveHex;
+      rec.baseEmissiveIntensity = baseEmissiveIntensity;
+      rec.hasPriorityHighlight = hasPriorityHighlight;
+
+      const isHovered = currentHoveredKey === info.key && effOpacity > 0.01;
+      const finalOpacity = isHovered ? Math.max(effOpacity, Math.min(1, opacity + 0.16)) : effOpacity;
+
+      mesh.visible = finalOpacity > 0.01;
+      const isTransparent = finalOpacity < 0.99;
+      // DoubleSide ensures mirrored bilateral Z-Anatomy meshes (negative scale determinant) & cutaway slices never appear inside-out
+      const nextSide = isSlicing || rec.hasNegativeScale ? THREE.DoubleSide : THREE.FrontSide;
 
       for (const mat of clonedMaterials) {
+        const shaderKeyChanged =
+          mat.transparent !== isTransparent ||
+          mat.side !== nextSide ||
+          (mat.clippingPlanes?.length ?? 0) !== clipPlanes.length;
+
         mat.transparent = isTransparent;
-        mat.opacity = effOpacity;
+        mat.opacity = finalOpacity;
         mat.depthWrite = !isTransparent;
         mat.clippingPlanes = clipPlanes;
         mat.clipShadows = isSlicing;
-        // DoubleSide ensures mirrored bilateral Z-Anatomy meshes (negative scale determinant) & cutaway slices never appear inside-out
-        mat.side = isSlicing || rec.hasNegativeScale ? THREE.DoubleSide : THREE.FrontSide;
+        mat.side = nextSide;
 
         if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
           const std = mat as THREE.MeshStandardMaterial;
-          if (isOspeCorrect) {
-            std.emissive.set('#10B981');
-            std.emissiveIntensity = 0.62;
-          } else if (isOspeWrong) {
-            std.emissive.set('#EF4444');
-            std.emissiveIntensity = 0.62;
-          } else if (isOspePinned) {
-            std.emissive.set('#4F86E8');
-            std.emissiveIntensity = 0.48;
-          } else if (isSelected) {
-            std.emissive.set('#4F86E8');
-            std.emissiveIntensity = 0.48;
-          } else if (isHovered) {
+          if (isHovered && !hasPriorityHighlight) {
             std.emissive.set('#60A5FA');
             std.emissiveIntensity = 0.32;
           } else {
-            std.emissive.set('#000000');
-            std.emissiveIntensity = 0;
+            std.emissive.set(baseEmissiveHex);
+            std.emissiveIntensity = baseEmissiveIntensity;
           }
         }
-        mat.needsUpdate = true;
+        if (shaderKeyChanged) {
+          mat.needsUpdate = true;
+        }
       }
     });
   }, [
     prepared,
+    visible,
     opacity,
     fadeOthersMode,
     hiddenMeshKeys,
@@ -436,20 +497,60 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
     selectedId,
     selectedBrainNodeId,
     selectedSystemMesh,
-    hoveredSystemMesh,
     isolatedId,
   ]);
 
+  // O(1) hover emissive update: touches only the previously hovered and newly hovered mesh
+  useEffect(() => {
+    const applyHover = (meshKey: string | null, hovering: boolean) => {
+      if (!meshKey) return;
+      const rec = prepared.recordsByKey.get(meshKey);
+      if (!rec || rec.baseOpacity <= 0.01) return;
+
+      const targetOpacity = hovering
+        ? Math.max(rec.baseOpacity, Math.min(1, opacity + 0.16))
+        : rec.baseOpacity;
+      const isTransparent = targetOpacity < 0.99;
+
+      for (const mat of rec.clonedMaterials) {
+        const transpChanged = mat.transparent !== isTransparent;
+        mat.transparent = isTransparent;
+        mat.opacity = targetOpacity;
+        mat.depthWrite = !isTransparent;
+        if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (hovering && !rec.hasPriorityHighlight) {
+            std.emissive.set('#60A5FA');
+            std.emissiveIntensity = 0.32;
+          } else {
+            std.emissive.set(rec.baseEmissiveHex);
+            std.emissiveIntensity = rec.baseEmissiveIntensity;
+          }
+        }
+        if (transpChanged) {
+          mat.needsUpdate = true;
+        }
+      }
+    };
+
+    const nextKey = hoveredSystemMesh?.systemId === systemId ? hoveredSystemMesh.key : null;
+    if (prevHoveredKeyRef.current !== nextKey) {
+      applyHover(prevHoveredKeyRef.current, false);
+      applyHover(nextKey, true);
+      prevHoveredKeyRef.current = nextKey;
+    }
+  }, [hoveredSystemMesh, systemId, prepared, opacity]);
+
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
-    if (!(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    if (!visible || !(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
     const rec = prepared.recordsByUuid.get(e.object.uuid);
     if (!rec) return;
     setHoveredSystemMesh(rec.info);
     if (typeof document !== 'undefined') {
-      document.body.style.cursor = useAnatoLabStore.getState().dropPinMode
-        ? 'crosshair'
-        : 'pointer';
+      document.body.style.cursor = state.dropPinMode ? 'crosshair' : 'pointer';
     }
   };
 
@@ -466,12 +567,13 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
-    if (!(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    if (!visible || !(e.object instanceof THREE.Mesh) || !e.object.visible) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
+    if (e.delta > 5) return;
     const rec = prepared.recordsByUuid.get(e.object.uuid);
     if (!rec) return;
-
-    const state = useAnatoLabStore.getState();
 
     // 1. Drop Pin Mode
     if (state.dropPinMode) {
@@ -481,8 +583,14 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
 
     // 2. Active OSPE Find-It-in-3D
     if (state.mode === 'ospe' && state.ospe.phase === 'active') {
-      if (state.ospe.drillMode === 'find-3d' && rec.info.matchedCatalogId) {
-        submitOspeFindClick(rec.info.matchedCatalogId);
+      if (state.ospe.drillMode === 'find-3d') {
+        if (rec.info.matchedCatalogId) {
+          submitOspeFindClick(rec.info.matchedCatalogId);
+        } else {
+          setOspeUnmappedClickHint(
+            `"${rec.info.label}" isn't a tested MBBS catalog landmark — try clicking a major organ, vessel, or region.`
+          );
+        }
       }
       return;
     }
@@ -511,6 +619,7 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
     <group
       ref={groupRef}
       name={`fullbody-glb-${systemId}`}
+      visible={visible}
       position={prepared.position}
       scale={[prepared.scale, prepared.scale, prepared.scale]}
       onPointerOver={handlePointerOver}
@@ -525,6 +634,7 @@ function FullBodyGLBModel({ systemId, glbPath, opacity }: FullBodyGLBModelProps)
 export interface FullBodyGLBLoaderProps {
   systemId: BodySystemId;
   glbPath?: string;
+  visible?: boolean;
   opacity: number;
   fallback: ReactNode;
 }
@@ -538,6 +648,7 @@ export interface FullBodyGLBLoaderProps {
 export function FullBodyGLBLoader({
   systemId,
   glbPath,
+  visible = true,
   opacity,
   fallback,
 }: FullBodyGLBLoaderProps) {
@@ -574,13 +685,13 @@ export function FullBodyGLBLoader({
   }, [glbPath]);
 
   if (status !== 'ready' || !glbPath) {
-    return <>{fallback}</>;
+    return visible ? <>{fallback}</> : null;
   }
 
   return (
-    <GLBErrorBoundary resetKey={glbPath} fallback={fallback}>
-      <Suspense fallback={fallback}>
-        <FullBodyGLBModel systemId={systemId} glbPath={glbPath} opacity={opacity} />
+    <GLBErrorBoundary resetKey={glbPath} fallback={visible ? fallback : null}>
+      <Suspense fallback={visible ? fallback : null}>
+        <FullBodyGLBModel systemId={systemId} glbPath={glbPath} visible={visible} opacity={opacity} />
       </Suspense>
     </GLBErrorBoundary>
   );

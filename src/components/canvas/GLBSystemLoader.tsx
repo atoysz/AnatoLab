@@ -6,7 +6,9 @@ import { ANATOMY_MAP } from '../../data/anatomyCatalog';
 import { BODY_SYSTEM_MAP, type BodySystemId } from '../../data/systemsRegistry';
 import { formatMeshDisplayName, matchMeshToCatalog } from '../../data/meshMatcher';
 import { useAnatoLabStore, type LocalMeshNode } from '../../store/useAnatoLabStore';
-import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
+import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
+
+const DRACO_DECODER_PATH = '/draco/';
 
 /**
  * Loads `/models/manifest.json` cleanly (200 OK, zero 404 console noise) to detect
@@ -155,7 +157,7 @@ export function GLBSystemLoader({
   offset,
   scale,
 }: GLBSystemLoaderProps) {
-  const gltf = useGLTF(url);
+  const gltf = useGLTF(url, DRACO_DECODER_PATH);
   const groupRef = useRef<THREE.Group>(null);
 
   const appMode = useAnatoLabStore((s) => s.mode);
@@ -189,7 +191,12 @@ export function GLBSystemLoader({
       if (!(obj instanceof THREE.Mesh)) return;
       meshIdx += 1;
 
-      const rawName = obj.name || obj.parent?.name || `Mesh_${meshIdx}`;
+      const rawName =
+        (typeof obj.userData?.name === 'string' && obj.userData.name.trim()) ||
+        obj.name ||
+        (typeof obj.parent?.userData?.name === 'string' && obj.parent.userData.name.trim()) ||
+        obj.parent?.name ||
+        `Mesh_${meshIdx}`;
       const displayName = formatMeshDisplayName(rawName, meshIdx);
       const matchedStructureId = matchMeshToCatalog(rawName, systemId);
 
@@ -379,15 +386,19 @@ export function GLBSystemLoader({
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
     if (mode !== 'system' || systemId !== 'nervous' || !prepared.isUnifiedSingleMesh) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
     const inferredId = inferBrainRegionFromPoint(e.point, anchorOffset);
-    if (useAnatoLabStore.getState().hoveredId !== inferredId) {
+    if (state.hoveredId !== inferredId) {
       setHoveredId(inferredId);
     }
   };
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     if (!(e.object instanceof THREE.Mesh)) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
     const meta = prepared.metaByUuid.get(e.object.uuid);
     if (!meta) return;
@@ -401,7 +412,7 @@ export function GLBSystemLoader({
     }
 
     if (typeof document !== 'undefined') {
-      document.body.style.cursor = 'pointer';
+      document.body.style.cursor = state.dropPinMode ? 'crosshair' : 'pointer';
     }
   };
 
@@ -421,11 +432,14 @@ export function GLBSystemLoader({
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (!(e.object instanceof THREE.Mesh)) return;
+    const state = useAnatoLabStore.getState();
+    if (isPointClipped(e.point, state.slicerMode)) return;
     e.stopPropagation();
+    if (e.delta > 5) return;
     const meta = prepared.metaByUuid.get(e.object.uuid);
     if (!meta) return;
 
-    if (useAnatoLabStore.getState().dropPinMode) {
+    if (state.dropPinMode) {
       openPendingPinDrop([e.point.x, e.point.y, e.point.z], meta.displayName);
       return;
     }
