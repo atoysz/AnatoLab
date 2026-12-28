@@ -210,7 +210,7 @@ export function BottomToolbar() {
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex flex-col items-center gap-2 px-3 sm:bottom-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex select-none flex-col items-center gap-2 px-3 sm:bottom-4">
       {/* Live Hover Caption (Z-Anatomy brain, full-body GLB, catalog organ, or local GLB) */}
       {!isOspeActive &&
         (hoveredBrainNode ? (

@@ -11,6 +11,11 @@ import {
 } from '../../store/useAnatoLabStore';
 import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
 import { GLBErrorBoundary } from './GLBSystemLoader';
+import {
+  getCorticalBoneBumpTexture,
+  getStriatedMuscleTextures,
+  getVascularSerosaBumpTexture,
+} from './systems/organTextures';
 
 const DRACO_DECODER_PATH = '/draco/';
 
@@ -75,7 +80,7 @@ function getOriginalNodeName(obj: THREE.Object3D | null): string {
  * .j/.i horizontal leader-line & label markers, and .o/.e origin-insertion decal patches)
  * so only clean anatomical geometry renders.
  */
-function isZAnatomyHelperMesh(obj: THREE.Object3D): boolean {
+function isZAnatomyHelperMesh(obj: THREE.Object3D, systemId?: BodySystemId): boolean {
   let curr: THREE.Object3D | null = obj;
   while (curr) {
     const n = getOriginalNodeName(curr);
@@ -87,14 +92,25 @@ function isZAnatomyHelperMesh(obj: THREE.Object3D): boolean {
     ) {
       return true;
     }
+    // Hide opaque superficial investing fascia envelopes in muscular.glb so striated muscles
+    // (Pectoralis Major, Deltoid, Biceps, Quads) render clearly without white sheath flaps.
+    // Preserves real muscles like "Tensor fasciae latae" and posterior "thoracolumbar fascia".
+    if (
+      systemId === 'muscular' &&
+      /\bfascia\b/i.test(n) &&
+      !/thoracolumbar/i.test(n)
+    ) {
+      return true;
+    }
     curr = curr.parent;
   }
   return false;
 }
 
 /**
- * Applies authentic medical-atlas anatomical color tinting to FBX2glTF materials
- * that exported with Unity's default neutral white/gray fallback shader.
+ * Applies medical-atlas tissue-differentiated PBR shading, specular sheen, and micro-grain
+ * textures to FBX2glTF Z-Anatomy meshes (differentiating bone vs cartilage vs teeth enamel,
+ * myocardium vs systemic arteries vs pulmonary trunk vs veins, and striated muscle vs tendons).
  */
 function applyAnatomicalTint(
   mat: THREE.Material,
@@ -103,38 +119,167 @@ function applyAnatomicalTint(
 ): void {
   if (!('color' in mat) || !(mat.color instanceof THREE.Color)) return;
   const c = mat.color;
-  // Only re-tint neutral/uncolored FBX fallback materials (r≈g≈b and bright/mid gray)
+  const std = mat instanceof THREE.MeshStandardMaterial ? mat : null;
   const isNeutral =
     Math.abs(c.r - c.g) < 0.08 && Math.abs(c.g - c.b) < 0.08 && Math.abs(c.r - c.b) < 0.08;
-  if (!isNeutral) return;
 
   const lower = rawName.toLowerCase();
 
   if (systemId === 'skeletal') {
-    c.set('#EBE3D4');
-    if ('roughness' in mat) (mat as THREE.MeshStandardMaterial).roughness = 0.56;
+    if (/(tooth|teeth|incisor|canine|premolar|molar)/i.test(lower)) {
+      c.set('#F7F4EC');
+      if (std) {
+        std.roughness = 0.16;
+        std.metalness = 0.04;
+        std.envMapIntensity = 1.45;
+      }
+    } else if (/(cartilage|xiphoid)/i.test(lower)) {
+      c.set('#C4D3DE');
+      if (std) {
+        std.roughness = 0.3;
+        std.metalness = 0.03;
+        std.envMapIntensity = 1.25;
+      }
+    } else if (/(disc|symphysis|menisc|labrum)/i.test(lower)) {
+      c.set('#B4C2CC');
+      if (std) {
+        std.roughness = 0.42;
+        std.metalness = 0.02;
+      }
+    } else if (/(ligament|membrane|capsule|bursa)/i.test(lower)) {
+      c.set('#DDD5C5');
+      if (std) {
+        std.roughness = 0.5;
+        std.metalness = 0.02;
+      }
+    } else {
+      if (isNeutral) c.set('#EDE3D0');
+      if (std) {
+        std.roughness = 0.46;
+        std.metalness = 0.02;
+        std.envMapIntensity = 1.08;
+        const boneBump = getCorticalBoneBumpTexture();
+        if (boneBump && !std.bumpMap) {
+          std.bumpMap = boneBump;
+          std.bumpScale = 0.0008;
+        }
+      }
+    }
   } else if (systemId === 'cardiovascular') {
-    if (/(vein|vena|venous|sinus|jugular|saphenous|azygos|plexus)/i.test(lower)) {
-      c.set('#2563EB');
-    } else if (/(heart|pericard|atrium|ventricle|myocard)/i.test(lower)) {
-      c.set('#B91C1C');
+    const vascBump = getVascularSerosaBumpTexture();
+    if (/(valve|cusp|chordae|annulus|trigone)/i.test(lower)) {
+      c.set('#E6D9CE');
+      if (std) {
+        std.roughness = 0.28;
+        std.metalness = 0.04;
+        std.envMapIntensity = 1.25;
+      }
+    } else if (/(pericard|fat|adipose)/i.test(lower)) {
+      c.set('#D8B67A');
+      if (std) {
+        std.roughness = 0.38;
+        std.metalness = 0.03;
+      }
+    } else if (/(pulmonary\s*vein)/i.test(lower)) {
+      // Pulmonary veins carry oxygenated blood back to the left atrium -> oxygenated crimson
+      c.set('#D12834');
+      if (std) {
+        std.roughness = 0.24;
+        std.metalness = 0.06;
+        std.envMapIntensity = 1.35;
+        if (vascBump && !std.bumpMap) {
+          std.bumpMap = vascBump;
+          std.bumpScale = 0.0005;
+        }
+      }
+    } else if (/(portal\s*vein|hepatic\s*portal)/i.test(lower)) {
+      c.set('#6E3FA0');
+      if (std) {
+        std.roughness = 0.26;
+        std.metalness = 0.05;
+        std.envMapIntensity = 1.3;
+      }
+    } else if (/(pulmonary\s*(trunk|artery))/i.test(lower)) {
+      c.set('#4C5096');
+      if (std) {
+        std.roughness = 0.26;
+        std.metalness = 0.05;
+        std.envMapIntensity = 1.3;
+        if (vascBump && !std.bumpMap) {
+          std.bumpMap = vascBump;
+          std.bumpScale = 0.0005;
+        }
+      }
+    } else if (/(vein|vena|venous|sinus|jugular|saphenous|azygos|plexus|cava)/i.test(lower)) {
+      c.set('#1E52B4');
+      if (std) {
+        std.roughness = 0.26;
+        std.metalness = 0.05;
+        std.envMapIntensity = 1.35;
+        if (vascBump && !std.bumpMap) {
+          std.bumpMap = vascBump;
+          std.bumpScale = 0.0005;
+        }
+      }
+    } else if (/(heart|atrium|ventricle|auricle|myocard)/i.test(lower)) {
+      c.set('#9E1A24');
+      if (std) {
+        std.roughness = 0.24;
+        std.metalness = 0.06;
+        std.envMapIntensity = 1.42;
+        if (vascBump && !std.bumpMap) {
+          std.bumpMap = vascBump;
+          std.bumpScale = 0.0008;
+        }
+      }
     } else {
-      c.set('#DC2626');
+      if (isNeutral) c.set('#CC2028');
+      if (std) {
+        std.roughness = 0.24;
+        std.metalness = 0.06;
+        std.envMapIntensity = 1.35;
+        if (vascBump && !std.bumpMap) {
+          std.bumpMap = vascBump;
+          std.bumpScale = 0.0005;
+        }
+      }
     }
-    if ('roughness' in mat) (mat as THREE.MeshStandardMaterial).roughness = 0.36;
   } else if (systemId === 'muscular') {
-    if (/(fascia|tendon|sheath|bursa|aponeurosis|ligament|retinaculum)/i.test(lower)) {
-      c.set('#DFD5C7');
+    if (
+      /(fascia|tendon|sheath|bursa|aponeurosis|ligament|retinaculum|linea\s*alba|septum|raphe)/i.test(
+        lower
+      )
+    ) {
+      c.set('#E3DCD0');
+      if (std) {
+        std.roughness = 0.3;
+        std.metalness = 0.05;
+        std.envMapIntensity = 1.25;
+      }
     } else {
-      c.set('#B84A46');
+      const muscleMaps = getStriatedMuscleTextures();
+      if (std && muscleMaps && !std.map) {
+        c.set('#E6C4C0'); // Neutral-warm tint multiplied with rich crimson striated fiber map
+        std.map = muscleMaps.map;
+        std.bumpMap = muscleMaps.bumpMap;
+        std.bumpScale = 0.0016;
+        std.roughness = 0.44;
+        std.metalness = 0.04;
+        std.envMapIntensity = 1.15;
+      } else {
+        if (isNeutral) c.set('#A83A38');
+        if (std) std.roughness = 0.48;
+      }
     }
-    if ('roughness' in mat) (mat as THREE.MeshStandardMaterial).roughness = 0.58;
   } else if (systemId === 'respiratory') {
-    c.set(/trachea|bronch|larynx|cartilage/i.test(lower) ? '#D8C7B8' : '#E598A8');
+    if (isNeutral) c.set(/trachea|bronch|larynx|cartilage/i.test(lower) ? '#D8C7B8' : '#E598A8');
   } else if (systemId === 'digestive') {
-    c.set(/liver|hepar/i.test(lower) ? '#8E4332' : /gallbladder/i.test(lower) ? '#4F7F4E' : '#CC886D');
+    if (isNeutral)
+      c.set(
+        /liver|hepar/i.test(lower) ? '#8E4332' : /gallbladder/i.test(lower) ? '#4F7F4E' : '#CC886D'
+      );
   } else if (systemId === 'urinary') {
-    c.set(/ureter|bladder/i.test(lower) ? '#D2A77D' : '#8A4436');
+    if (isNeutral) c.set(/ureter|bladder/i.test(lower) ? '#D2A77D' : '#8A4436');
   }
 }
 
@@ -207,8 +352,8 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
 
       if (!(obj instanceof THREE.Mesh)) return;
 
-      // Hide non-anatomical Z-Anatomy Unity gizmos, label anchors & decal patches
-      if (isZAnatomyHelperMesh(obj)) {
+      // Hide non-anatomical Z-Anatomy Unity gizmos, label anchors, decal patches & superficial fascia sheets
+      if (isZAnatomyHelperMesh(obj, systemId)) {
         obj.visible = false;
         return;
       }

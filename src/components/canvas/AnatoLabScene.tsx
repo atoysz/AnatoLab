@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, Html, Lightformer } from '@react-three/drei';
+import * as THREE from 'three';
 import { BODY_SYSTEMS, type BodySystemId } from '../../data/systemsRegistry';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
@@ -105,55 +106,67 @@ function AnatomyStageContent() {
 
   return (
     <>
-      {/* Studio three-point medical lighting */}
-      <ambientLight intensity={isDark ? 0.55 : 0.78} />
+      {/* Medical-atlas studio three-point + rim lighting */}
+      <ambientLight intensity={isDark ? 0.42 : 0.62} />
       <hemisphereLight
         args={[
-          isDark ? '#8AB4F8' : '#FFFFFF',
-          isDark ? '#0B162C' : '#DCE6F7',
-          isDark ? 0.55 : 0.65,
+          isDark ? '#A5C7FF' : '#FFFFFF',
+          isDark ? '#0B162C' : '#D4E1F5',
+          isDark ? 0.52 : 0.62,
         ]}
       />
       <directionalLight
         position={[2.4, 3.2, 2.8]}
-        intensity={isDark ? 1.35 : 1.15}
-        color="#FFFDF8"
+        intensity={isDark ? 1.55 : 1.32}
+        color="#FFFBF2"
       />
       <directionalLight
-        position={[-2.6, 1.4, -1.8]}
-        intensity={isDark ? 0.72 : 0.45}
-        color={isDark ? '#60A5FA' : '#C7DCFF'}
+        position={[-2.6, 1.5, -2.0]}
+        intensity={isDark ? 0.92 : 0.55}
+        color={isDark ? '#78B4FF' : '#C7DCFF'}
+      />
+      <directionalLight
+        position={[0.4, -1.8, 2.2]}
+        intensity={isDark ? 0.34 : 0.24}
+        color="#FFE4D6"
       />
       <pointLight
-        position={[0, 1.1, 1.2]}
-        intensity={isDark ? 0.45 : 0.25}
+        position={[0, 1.05, 1.35]}
+        intensity={isDark ? 0.52 : 0.30}
         color="#FFFFFF"
       />
 
       <Environment resolution={256} frames={1}>
         <Lightformer
           form="rect"
-          intensity={isDark ? 1.6 : 2.1}
-          position={[0, 4, 2]}
+          intensity={isDark ? 1.8 : 2.2}
+          position={[0, 4, 2.2]}
           rotation={[Math.PI / 3, 0, 0]}
           scale={[6, 4, 1]}
           color="#FFFFFF"
         />
         <Lightformer
           form="ring"
-          intensity={isDark ? 1.4 : 1.0}
-          position={[-4, 1.5, -2]}
+          intensity={isDark ? 1.65 : 1.15}
+          position={[-4, 1.6, -2]}
           rotation={[0, Math.PI / 2, 0]}
           scale={5}
-          color={isDark ? '#60A5FA' : '#DBEAFE'}
+          color={isDark ? '#78B4FF' : '#DBEAFE'}
         />
         <Lightformer
           form="rect"
-          intensity={isDark ? 0.9 : 1.2}
-          position={[4, 1, 2]}
+          intensity={isDark ? 1.15 : 1.35}
+          position={[4, 1.2, 2.2]}
           rotation={[0, -Math.PI / 2.5, 0]}
           scale={[4, 4, 1]}
-          color="#FFF7ED"
+          color="#FFF3E4"
+        />
+        <Lightformer
+          form="circle"
+          intensity={isDark ? 0.9 : 0.8}
+          position={[0.8, 0.5, 3.5]}
+          scale={2.2}
+          color="#FFFFFF"
         />
       </Environment>
 
@@ -298,9 +311,13 @@ export function AnatoLabScene() {
               alpha: true,
               powerPreference: 'high-performance',
               localClippingEnabled: true,
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.06,
             }}
             onCreated={({ gl }) => {
               gl.localClippingEnabled = true;
+              gl.toneMapping = THREE.ACESFilmicToneMapping;
+              gl.toneMappingExposure = 1.06;
             }}
             onPointerMissed={() => {
               const state = useAnatoLabStore.getState();

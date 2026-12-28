@@ -163,7 +163,41 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
               : null);
 
       const origList = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const clonedList = origList.map((m) => m.clone());
+      const clonedList = origList.map((m) => {
+        const cloned = m.clone();
+        if (cloned instanceof THREE.MeshStandardMaterial) {
+          // Medical wet-tissue PBR polish per neuroanatomical tissue class
+          if (bxCat === 'arteries') {
+            cloned.roughness = 0.24;
+            cloned.metalness = 0.06;
+            cloned.envMapIntensity = 1.3;
+          } else if (bxCat === 'veins_sinuses') {
+            cloned.roughness = 0.28;
+            cloned.metalness = 0.06;
+            cloned.envMapIntensity = 1.25;
+          } else if (bxCat === 'ventricles') {
+            cloned.roughness = 0.16;
+            cloned.metalness = 0.08;
+            cloned.envMapIntensity = 1.4;
+          } else if (bxCat === 'cortex' || bxCat === 'cerebellum' || bxCat === 'brainstem') {
+            cloned.roughness = 0.36;
+            cloned.metalness = 0.03;
+            cloned.envMapIntensity = 1.15;
+          } else if (bxCat === 'tracts' || bxCat === 'white_matter') {
+            cloned.roughness = 0.32;
+            cloned.metalness = 0.04;
+            cloned.envMapIntensity = 1.1;
+          } else if (bxCat === 'cranial_nerves') {
+            cloned.roughness = 0.34;
+            cloned.metalness = 0.04;
+            cloned.envMapIntensity = 1.15;
+          } else if (bxCat === 'meninges_dura') {
+            cloned.roughness = 0.42;
+            cloned.metalness = 0.02;
+          }
+        }
+        return cloned;
+      });
       obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0];
 
       // Preserve glTF extras cleanly on mesh.userData

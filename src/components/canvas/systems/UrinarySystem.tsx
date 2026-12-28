@@ -4,6 +4,7 @@ import { InteractiveStructure } from '../InteractiveStructure';
 import {
   buildSculptedTubeGeometry,
   createParenchymaBumpTexture,
+  getAiOrganTexture,
 } from './organTextures';
 
 interface UrinarySystemProps {
@@ -96,6 +97,8 @@ function createAdrenalGeometry(isLeft: boolean): THREE.BufferGeometry {
 }
 
 export function UrinarySystem({ opacity }: UrinarySystemProps) {
+  const renalAlbedo = useMemo(() => getAiOrganTexture('liver', 1.3, 1.3), []);
+  const bladderAlbedo = useMemo(() => getAiOrganTexture('serosa', 1.4, 1.4), []);
   const renalBump = useMemo(() => createParenchymaBumpTexture('liver'), []);
   const mucosaBump = useMemo(() => createParenchymaBumpTexture('mucosa'), []);
 
@@ -246,10 +249,13 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
       {/* 1. Right Kidney (slightly lower than left due to liver) + Right Adrenal + Renal Hilum */}
       <InteractiveStructure
         id="right-kidney"
-        baseColor="#8D4536"
+        baseColor="#F2BCA8"
         systemOpacity={opacity}
-        roughness={0.4}
+        roughness={0.28}
+        metalness={0.05}
         emissiveTint="#FB923C"
+        idleEmissive="#441A10"
+        idleEmissiveIntensity={0.22}
         doubleSided
       >
         {({ materialProps }) => (
@@ -258,6 +264,7 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
               <mesh geometry={rightKidneyGeo}>
                 <meshStandardMaterial
                   {...materialProps}
+                  map={renalAlbedo}
                   bumpMap={renalBump}
                   bumpScale={0.0014}
                 />
@@ -268,15 +275,20 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
                 position={[0.006, 0.043, 0.002]}
                 rotation={[0, 0, -0.22]}
               >
-                <meshStandardMaterial {...materialProps} color="#E6BE6A" roughness={0.5} />
+                <meshStandardMaterial {...materialProps} color="#E6BE6A" roughness={0.42} />
+              </mesh>
+              {/* Posterior Renal Pelvis Funnel (V-A-P order) */}
+              <mesh position={[0.015, -0.002, -0.005]} rotation={[0, 0, -0.55]}>
+                <coneGeometry args={[0.0082, 0.016, 12]} />
+                <meshStandardMaterial {...materialProps} color="#E2C4A0" roughness={0.36} />
               </mesh>
             </group>
             {/* Right Renal Hilum Vessels (V-A-P) */}
             <mesh geometry={rightRenalVeinGeo}>
-              <meshStandardMaterial {...materialProps} color="#2563EB" roughness={0.36} />
+              <meshStandardMaterial {...materialProps} color="#1E52B4" roughness={0.26} />
             </mesh>
             <mesh geometry={rightRenalArteryGeo}>
-              <meshStandardMaterial {...materialProps} color="#DC2626" roughness={0.36} />
+              <meshStandardMaterial {...materialProps} color="#CC2028" roughness={0.24} />
             </mesh>
           </group>
         )}
@@ -285,10 +297,13 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
       {/* 2. Left Kidney (slightly higher) + Left Adrenal + Longer Left Renal Vein */}
       <InteractiveStructure
         id="left-kidney"
-        baseColor="#924A3B"
+        baseColor="#F5C0AE"
         systemOpacity={opacity}
-        roughness={0.4}
+        roughness={0.28}
+        metalness={0.05}
         emissiveTint="#FB923C"
+        idleEmissive="#441A10"
+        idleEmissiveIntensity={0.22}
         doubleSided
       >
         {({ materialProps }) => (
@@ -297,6 +312,7 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
               <mesh geometry={leftKidneyGeo}>
                 <meshStandardMaterial
                   {...materialProps}
+                  map={renalAlbedo}
                   bumpMap={renalBump}
                   bumpScale={0.0014}
                 />
@@ -307,15 +323,20 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
                 position={[-0.006, 0.042, 0.002]}
                 rotation={[0, 0, 0.26]}
               >
-                <meshStandardMaterial {...materialProps} color="#E6BE6A" roughness={0.5} />
+                <meshStandardMaterial {...materialProps} color="#E6BE6A" roughness={0.42} />
+              </mesh>
+              {/* Posterior Renal Pelvis Funnel (V-A-P order) */}
+              <mesh position={[-0.015, -0.002, -0.005]} rotation={[0, 0, 0.55]}>
+                <coneGeometry args={[0.0082, 0.016, 12]} />
+                <meshStandardMaterial {...materialProps} color="#E2C4A0" roughness={0.36} />
               </mesh>
             </group>
             {/* Left Renal Hilum Vessels */}
             <mesh geometry={leftRenalVeinGeo}>
-              <meshStandardMaterial {...materialProps} color="#2563EB" roughness={0.36} />
+              <meshStandardMaterial {...materialProps} color="#1E52B4" roughness={0.26} />
             </mesh>
             <mesh geometry={leftRenalArteryGeo}>
-              <meshStandardMaterial {...materialProps} color="#DC2626" roughness={0.36} />
+              <meshStandardMaterial {...materialProps} color="#CC2028" roughness={0.24} />
             </mesh>
           </group>
         )}
@@ -324,9 +345,9 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
       {/* 3. Bilateral Ureters (Retroperitoneal -> Pelvic Brim -> Bladder Trigone) */}
       <InteractiveStructure
         id="ureters"
-        baseColor="#DEC09C"
+        baseColor="#E0C3A0"
         systemOpacity={opacity}
-        roughness={0.44}
+        roughness={0.36}
         emissiveTint="#F59E0B"
         doubleSided
       >
@@ -345,9 +366,10 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
       {/* 4. Urinary Bladder (Extraperitoneal pelvic reservoir directly behind pubic symphysis) */}
       <InteractiveStructure
         id="urinary-bladder"
-        baseColor="#CA8E74"
+        baseColor="#E6B6A4"
         systemOpacity={opacity}
-        roughness={0.44}
+        roughness={0.3}
+        metalness={0.04}
         emissiveTint="#FB923C"
         doubleSided
       >
@@ -356,6 +378,7 @@ export function UrinarySystem({ opacity }: UrinarySystemProps) {
             <mesh geometry={bladderGeo}>
               <meshStandardMaterial
                 {...materialProps}
+                map={bladderAlbedo}
                 bumpMap={mucosaBump}
                 bumpScale={0.0016}
               />

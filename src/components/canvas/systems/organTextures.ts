@@ -8,6 +8,253 @@ function seededNoise(seed: number): number {
   return x - Math.floor(x);
 }
 
+// ==================== AI-Generated Medical PBR Albedo Textures ====================
+
+const AI_TEXTURE_PATHS = {
+  lung: '/textures/lung-parenchyma.jpg',
+  liver: '/textures/liver-capsule.jpg',
+  serosa: '/textures/viscera-serosa.jpg',
+} as const;
+
+export type AiOrganTextureKind = keyof typeof AI_TEXTURE_PATHS;
+
+const aiTextureCache = new Map<string, THREE.Texture>();
+let sharedTextureLoader: THREE.TextureLoader | null = null;
+
+/**
+ * Loads an AI-generated 512x512 medical-atlas PBR albedo texture from `public/textures/`
+ * using `MirroredRepeatWrapping` for seamless UV tiling and sRGB color accuracy.
+ * Cached as a singleton per `(kind, repeatX, repeatY)` so each JPEG downloads only once.
+ */
+export function getAiOrganTexture(
+  kind: AiOrganTextureKind,
+  repeatX = 1.5,
+  repeatY = 1.5
+): THREE.Texture | null {
+  if (typeof window === 'undefined') return null;
+  const cacheKey = `${kind}:${repeatX}:${repeatY}`;
+  const existing = aiTextureCache.get(cacheKey);
+  if (existing) return existing;
+
+  if (!sharedTextureLoader) {
+    sharedTextureLoader = new THREE.TextureLoader();
+  }
+
+  const tex = sharedTextureLoader.load(AI_TEXTURE_PATHS[kind]);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  aiTextureCache.set(cacheKey, tex);
+  return tex;
+}
+
+// ==================== Singleton Procedural Tissue PBR Maps (Z-Anatomy GLBs) ====================
+
+let boneBumpSingleton: THREE.CanvasTexture | null = null;
+let vascularBumpSingleton: THREE.CanvasTexture | null = null;
+let muscleMapsSingleton: { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture } | null = null;
+
+/**
+ * Fine cortical bone micro-grain & subtle longitudinal osteon bump map for `skeletal.glb`.
+ */
+export function getCorticalBoneBumpTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (boneBumpSingleton) return boneBumpSingleton;
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle longitudinal cortical bone striations
+  for (let i = 0; i < 160; i++) {
+    const x = seededNoise(i * 3.7) * size;
+    const w = 1 + seededNoise(i * 5.3) * 2.5;
+    const v = Math.floor(110 + seededNoise(i * 9.1) * 42);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.22)`;
+    ctx.fillRect(x, 0, w, size);
+  }
+  // Fine porous micro-grain
+  for (let i = 0; i < 320; i++) {
+    const x = seededNoise(i * 11.3) * size;
+    const y = seededNoise(i * 17.9 + 5) * size;
+    const r = 1 + seededNoise(i * 23.1) * 2.2;
+    const dark = seededNoise(i * 7.7) > 0.5;
+    ctx.fillStyle = dark ? 'rgba(65,65,65,0.22)' : 'rgba(195,195,195,0.18)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(3, 3);
+  boneBumpSingleton = tex;
+  return tex;
+}
+
+/**
+ * Subtle organic wet-serosal micro-grain bump map for `cardiovascular.glb` myocardium & vessels.
+ */
+export function getVascularSerosaBumpTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  if (vascularBumpSingleton) return vascularBumpSingleton;
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 95; i++) {
+    const x = seededNoise(i * 4.1) * size;
+    const y = seededNoise(i * 8.3) * size;
+    const r = 8 + seededNoise(i * 12.7) * 18;
+    const grad = ctx.createRadialGradient(x, y, 1, x, y, r);
+    grad.addColorStop(0, 'rgba(170,170,170,0.16)');
+    grad.addColorStop(1, 'rgba(95,95,95,0.14)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.MirroredRepeatWrapping;
+  tex.wrapT = THREE.MirroredRepeatWrapping;
+  tex.repeat.set(2.5, 2.5);
+  vascularBumpSingleton = tex;
+  return tex;
+}
+
+/**
+ * High-detail 512x512 striated skeletal muscle fascicle color + bump texture pair for `muscular.glb`.
+ */
+export function getStriatedMuscleTextures(): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (muscleMapsSingleton) return muscleMapsSingleton;
+
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  if (!cCtx || !bCtx) return null;
+
+  // Base rich anatomical crimson muscle belly
+  cCtx.fillStyle = '#B84644';
+  cCtx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#7A7A7A';
+  bCtx.fillRect(0, 0, size, size);
+
+  // Broad muscle fascicle bands
+  for (let i = 0; i < 140; i++) {
+    const x = (i / 140) * size + (seededNoise(i * 2.3) - 0.5) * 4;
+    const width = 2.5 + seededNoise(i * 6.7) * 4.5;
+    const shade = seededNoise(i * 9.3);
+    const r = Math.floor(152 + shade * 46);
+    const g = Math.floor(46 + shade * 28);
+    const b = Math.floor(46 + shade * 26);
+
+    cCtx.strokeStyle = `rgba(${r},${g},${b},0.65)`;
+    cCtx.lineWidth = width;
+    cCtx.beginPath();
+    cCtx.moveTo(x, 0);
+    cCtx.bezierCurveTo(
+      x + (seededNoise(i * 13.1) - 0.5) * 14,
+      size * 0.33,
+      x + (seededNoise(i * 19.7) - 0.5) * 14,
+      size * 0.66,
+      x,
+      size
+    );
+    cCtx.stroke();
+
+    const bv = Math.floor(110 + shade * 105);
+    bCtx.strokeStyle = `rgba(${bv},${bv},${bv},0.72)`;
+    bCtx.lineWidth = width * 0.85;
+    bCtx.beginPath();
+    bCtx.moveTo(x, 0);
+    bCtx.bezierCurveTo(
+      x + (seededNoise(i * 13.1) - 0.5) * 14,
+      size * 0.33,
+      x + (seededNoise(i * 19.7) - 0.5) * 14,
+      size * 0.66,
+      x,
+      size
+    );
+    bCtx.stroke();
+  }
+
+  // Fine pale silvery-pink perimysium connective striations
+  for (let i = 0; i < 85; i++) {
+    const x = seededNoise(i * 15.7 + 3) * size;
+    cCtx.strokeStyle = 'rgba(232,188,182,0.34)';
+    cCtx.lineWidth = 0.8 + seededNoise(i * 4.9) * 1.1;
+    cCtx.beginPath();
+    cCtx.moveTo(x, 0);
+    cCtx.bezierCurveTo(
+      x + (seededNoise(i * 21.3) - 0.5) * 18,
+      size * 0.35,
+      x + (seededNoise(i * 27.1) - 0.5) * 18,
+      size * 0.7,
+      x,
+      size
+    );
+    cCtx.stroke();
+
+    bCtx.strokeStyle = 'rgba(42,42,42,0.5)';
+    bCtx.lineWidth = 1.0;
+    bCtx.beginPath();
+    bCtx.moveTo(x, 0);
+    bCtx.bezierCurveTo(
+      x + (seededNoise(i * 21.3) - 0.5) * 18,
+      size * 0.35,
+      x + (seededNoise(i * 27.1) - 0.5) * 18,
+      size * 0.7,
+      x,
+      size
+    );
+    bCtx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.MirroredRepeatWrapping;
+  map.wrapT = THREE.MirroredRepeatWrapping;
+  map.repeat.set(3, 3);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.MirroredRepeatWrapping;
+  bumpMap.wrapT = THREE.MirroredRepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+
+  muscleMapsSingleton = { map, bumpMap };
+  return muscleMapsSingleton;
+}
+
 /**
  * Subtle organic parenchymal bump/roughness map (lung lobules, hepatic capsule,
  * renal cortex, splenic surface) so procedural organs have tactile medical-atlas realism.

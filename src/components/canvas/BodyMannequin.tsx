@@ -175,12 +175,12 @@ function createHeadNeckGeometry(): THREE.BufferGeometry {
       let dy = 0;
       let dz = 0;
 
-      // Natural soft nose bridge & rounded tip (y ≈ 0.692..0.754, anterior midline)
-      if (cosT > 0.65 && y > 0.680 && y < 0.758) {
-        const noseY = Math.exp(-(((y - 0.708) / 0.020) ** 2));
-        const noseBridge = Math.exp(-(((y - 0.732) / 0.018) ** 2)) * 0.5;
-        const noseX = Math.exp(-((absX / 0.017) ** 2));
-        dz += (0.0125 * noseY + 0.007 * noseBridge) * noseX;
+      // Natural soft nose bridge & rounded tip (y ≈ 0.692..0.754, anterior midline — comfortably clears nasal cartilage)
+      if (cosT > 0.65 && y > 0.678 && y < 0.760) {
+        const noseY = Math.exp(-(((y - 0.706) / 0.022) ** 2));
+        const noseBridge = Math.exp(-(((y - 0.732) / 0.019) ** 2)) * 0.55;
+        const noseX = Math.exp(-((absX / 0.019) ** 2));
+        dz += (0.0185 * noseY + 0.009 * noseBridge) * noseX;
       }
 
       // Soft brow ridge & gentle orbital eye-socket recess

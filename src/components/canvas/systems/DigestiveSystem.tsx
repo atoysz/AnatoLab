@@ -4,6 +4,7 @@ import { InteractiveStructure } from '../InteractiveStructure';
 import {
   buildSculptedTubeGeometry,
   createParenchymaBumpTexture,
+  getAiOrganTexture,
 } from './organTextures';
 
 interface DigestiveSystemProps {
@@ -120,6 +121,10 @@ function createSpleenGeometry(): THREE.BufferGeometry {
 }
 
 export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
+  const liverAlbedo = useMemo(() => getAiOrganTexture('liver', 1.6, 1.6), []);
+  const serosaStomachAlbedo = useMemo(() => getAiOrganTexture('serosa', 1.4, 2.2), []);
+  const serosaSmallBowelAlbedo = useMemo(() => getAiOrganTexture('serosa', 1.4, 8), []);
+  const serosaColonAlbedo = useMemo(() => getAiOrganTexture('serosa', 1.4, 6), []);
   const liverBump = useMemo(() => createParenchymaBumpTexture('liver'), []);
   const pancreasBump = useMemo(() => createParenchymaBumpTexture('pancreas'), []);
   const mucosaBump = useMemo(() => createParenchymaBumpTexture('mucosa'), []);
@@ -300,27 +305,32 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
   }, []);
 
   // 8. Haustrated Large Intestine Frame (Caecum -> Ascending -> Transverse -> Descending -> Sigmoid -> Rectum)
+  const colonControlPoints = useMemo<[number, number, number][]>(
+    () => [
+      [-0.082, 0.098, 0.048], // Caecum (RIF)
+      [-0.088, 0.128, 0.042], // Lower ascending colon
+      [-0.088, 0.182, 0.036], // Upper ascending colon
+      [-0.082, 0.228, 0.046], // Hepatic (right colic) flexure — lower due to liver
+      [-0.046, 0.222, 0.078], // Right transverse colon
+      [0.002, 0.212, 0.090],  // Mid-transverse colon festoon
+      [0.052, 0.230, 0.074],  // Left transverse colon
+      [0.086, 0.250, 0.038],  // Splenic (left colic) flexure — higher
+      [0.088, 0.194, 0.032],  // Upper descending colon
+      [0.084, 0.128, 0.036],  // Lower descending colon
+      [0.068, 0.082, 0.048],  // Proximal sigmoid colon (LIF)
+      [0.028, 0.062, 0.044],  // Sigmoid loop crest
+      [0.004, 0.054, 0.014],  // Rectosigmoid junction (S3)
+      [0.0, 0.018, 0.004],    // Upper rectum (anterior to sacrum)
+      [0.0, -0.022, 0.006],   // Rectal ampulla
+      [0.0, -0.052, -0.002],  // Anal canal junction
+    ],
+    []
+  );
+
   const largeIntestineGeo = useMemo(
     () =>
       buildSculptedTubeGeometry(
-        [
-          [-0.082, 0.098, 0.048], // Caecum (RIF)
-          [-0.088, 0.128, 0.042], // Lower ascending colon
-          [-0.088, 0.182, 0.036], // Upper ascending colon
-          [-0.082, 0.228, 0.046], // Hepatic (right colic) flexure — lower due to liver
-          [-0.046, 0.222, 0.078], // Right transverse colon
-          [0.002, 0.212, 0.090],  // Mid-transverse colon festoon
-          [0.052, 0.230, 0.074],  // Left transverse colon
-          [0.086, 0.250, 0.038],  // Splenic (left colic) flexure — higher
-          [0.088, 0.194, 0.032],  // Upper descending colon
-          [0.084, 0.128, 0.036],  // Lower descending colon
-          [0.068, 0.082, 0.048],  // Proximal sigmoid colon (LIF)
-          [0.028, 0.062, 0.044],  // Sigmoid loop crest
-          [0.004, 0.054, 0.014],  // Rectosigmoid junction (S3)
-          [0.0, 0.018, 0.004],    // Upper rectum (anterior to sacrum)
-          [0.0, -0.022, 0.006],   // Rectal ampulla
-          [0.0, -0.052, -0.002],  // Anal canal junction
-        ],
+        colonControlPoints,
         (t, theta) => {
           // Smooth out haustra over the distal rectum (t > 0.84)
           const haustraWeight = THREE.MathUtils.clamp((0.86 - t) / 0.08, 0, 1);
@@ -340,8 +350,80 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
         16,
         true
       ),
+    [colonControlPoints]
+  );
+
+  // Organic curved Falciform Ligament crease nestled snugly along the anterior hepatic fissure
+  const falciformGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [-0.002, 0.278, 0.064],
+          [-0.002, 0.302, 0.070],
+          [-0.002, 0.324, 0.067],
+          [-0.002, 0.340, 0.056],
+        ],
+        (t) => THREE.MathUtils.lerp(0.0018, 0.0012, t),
+        16,
+        8,
+        true
+      ),
     []
   );
+
+  // Portal Triad vessels entering inferior Porta Hepatis (Portal Vein posterior, Hepatic Artery anterior-left)
+  const portalVeinGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [-0.004, 0.244, 0.026], // Behind pancreatic neck (SMV + Splenic confluence)
+          [-0.016, 0.268, 0.032], // Hepatoduodenal ligament
+          [-0.028, 0.296, 0.036], // Porta hepatis entry
+        ],
+        () => 0.0048,
+        14,
+        10,
+        true
+      ),
+    []
+  );
+
+  // Greater Curvature Gastroepiploic Arterial Arcade along stomach
+  const gastroepiploicGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [0.072, 0.312, 0.056],
+          [0.074, 0.270, 0.076],
+          [0.048, 0.236, 0.090],
+          [0.014, 0.236, 0.084],
+        ],
+        () => 0.0017,
+        24,
+        8,
+        true
+      ),
+    []
+  );
+
+  // Classic anterior Taenia Coli ribbon sampled directly along the colon spline so it hugs every haustrum cleanly
+  const taeniaColiGeo = useMemo(() => {
+    const curve = new THREE.CatmullRomCurve3(
+      colonControlPoints.map((p) => new THREE.Vector3(p[0], p[1], p[2])),
+      false,
+      'catmullrom',
+      0.5
+    );
+    const pts: [number, number, number][] = [];
+    const steps = 64;
+    for (let i = 0; i <= steps; i++) {
+      const t = THREE.MathUtils.lerp(0.02, 0.76, i / steps);
+      const p = curve.getPointAt(t);
+      const r = t < 0.07 ? 0.019 : 0.0156;
+      pts.push([p.x, p.y, p.z + r]);
+    }
+    return buildSculptedTubeGeometry(pts, () => 0.0016, 96, 8, true);
+  }, [colonControlPoints]);
 
   // Vermiform Appendix suspended from posteromedial caecum (McBurney landmark)
   const appendixGeo = useMemo(
@@ -378,6 +460,10 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
       smallIntestineGeo.dispose();
       largeIntestineGeo.dispose();
       appendixGeo.dispose();
+      falciformGeo.dispose();
+      portalVeinGeo.dispose();
+      gastroepiploicGeo.dispose();
+      taeniaColiGeo.dispose();
     };
   }, [
     liverBump,
@@ -395,6 +481,10 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
     smallIntestineGeo,
     largeIntestineGeo,
     appendixGeo,
+    falciformGeo,
+    portalVeinGeo,
+    gastroepiploicGeo,
+    taeniaColiGeo,
   ]);
 
   return (
@@ -419,13 +509,16 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
         )}
       </InteractiveStructure>
 
-      {/* 2. Liver (Right & Left lobes tucked under right hemidiaphragm) */}
+      {/* 2. Liver (Right & Left lobes with full-luminance AI mahogany Glisson capsule + Portal Vein) */}
       <InteractiveStructure
         id="liver"
-        baseColor="#8B3D2E"
+        baseColor="#FFFFFF"
         systemOpacity={opacity}
-        roughness={0.34}
+        roughness={0.28}
+        metalness={0.05}
         emissiveTint="#D97706"
+        idleEmissive="#4A1A12"
+        idleEmissiveIntensity={0.24}
         doubleSided
       >
         {({ materialProps }) => (
@@ -433,14 +526,18 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
             <mesh geometry={liverGeo}>
               <meshStandardMaterial
                 {...materialProps}
+                map={liverAlbedo}
                 bumpMap={liverBump}
                 bumpScale={0.0014}
               />
             </mesh>
-            {/* Pale Falciform Ligament & Ligamentum Teres dividing Right & Left lobes */}
-            <mesh position={[-0.002, 0.312, 0.068]} rotation={[0.14, 0, -0.05]}>
-              <boxGeometry args={[0.0032, 0.054, 0.018]} />
-              <meshStandardMaterial {...materialProps} color="#E6DDD3" roughness={0.55} />
+            {/* Organic Falciform Ligament & Ligamentum Teres nestled cleanly in hepatic fissure */}
+            <mesh geometry={falciformGeo}>
+              <meshStandardMaterial {...materialProps} color="#D8BFB4" roughness={0.46} />
+            </mesh>
+            {/* Portal Vein entering inferior Porta Hepatis */}
+            <mesh geometry={portalVeinGeo}>
+              <meshStandardMaterial {...materialProps} color="#6E3FA0" roughness={0.26} />
             </mesh>
           </group>
         )}
@@ -449,9 +546,10 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
       {/* 3. Gallbladder & Common Bile Duct */}
       <InteractiveStructure
         id="gallbladder-biliary"
-        baseColor="#2F855A"
+        baseColor="#2A7E54"
         systemOpacity={opacity}
-        roughness={0.32}
+        roughness={0.2}
+        metalness={0.06}
         emissiveTint="#34D399"
         doubleSided
       >
@@ -477,23 +575,31 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
         )}
       </InteractiveStructure>
 
-      {/* 4. Stomach (J-shaped Fundus, Body & Pylorus) */}
+      {/* 4. Stomach (J-shaped Fundus, Body & Pylorus + AI serosa & gastroepiploic arcade) */}
       <InteractiveStructure
         id="stomach"
-        baseColor="#CF816A"
+        baseColor="#EBC0B4"
         systemOpacity={opacity}
-        roughness={0.42}
+        roughness={0.28}
+        metalness={0.04}
         emissiveTint="#F59E0B"
         doubleSided
       >
         {({ materialProps }) => (
-          <mesh geometry={stomachGeo}>
-            <meshStandardMaterial
-              {...materialProps}
-              bumpMap={mucosaBump}
-              bumpScale={0.0018}
-            />
-          </mesh>
+          <group>
+            <mesh geometry={stomachGeo}>
+              <meshStandardMaterial
+                {...materialProps}
+                map={serosaStomachAlbedo}
+                bumpMap={mucosaBump}
+                bumpScale={0.0018}
+              />
+            </mesh>
+            {/* Gastroepiploic arterial arcade along greater curvature */}
+            <mesh geometry={gastroepiploicGeo}>
+              <meshStandardMaterial {...materialProps} color="#C9242B" roughness={0.24} />
+            </mesh>
+          </group>
         )}
       </InteractiveStructure>
 
@@ -502,7 +608,7 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
         id="pancreas-duodenum"
         baseColor="#E3B568"
         systemOpacity={opacity}
-        roughness={0.56}
+        roughness={0.48}
         emissiveTint="#FBBF24"
         doubleSided
       >
@@ -513,15 +619,16 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
               <meshStandardMaterial
                 {...materialProps}
                 bumpMap={pancreasBump}
-                bumpScale={0.0032}
+                bumpScale={0.0034}
               />
             </mesh>
             {/* C-Loop of Duodenum framing pancreatic head */}
             <mesh geometry={duodenumGeo}>
               <meshStandardMaterial
                 {...materialProps}
-                color="#D69478"
-                roughness={0.46}
+                color="#E6B8A8"
+                map={serosaStomachAlbedo}
+                roughness={0.34}
                 bumpMap={mucosaBump}
                 bumpScale={0.0015}
               />
@@ -533,10 +640,13 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
       {/* 6. Spleen (Posterior-lateral LUQ against ribs 9–11) */}
       <InteractiveStructure
         id="spleen"
-        baseColor="#6E2C44"
+        baseColor="#E6A6C0"
         systemOpacity={opacity}
-        roughness={0.36}
+        roughness={0.28}
+        metalness={0.05}
         emissiveTint="#F472B6"
+        idleEmissive="#3A1424"
+        idleEmissiveIntensity={0.24}
         doubleSided
       >
         {({ materialProps }) => (
@@ -547,6 +657,7 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
           >
             <meshStandardMaterial
               {...materialProps}
+              map={liverAlbedo}
               bumpMap={liverBump}
               bumpScale={0.0014}
             />
@@ -554,12 +665,13 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
         )}
       </InteractiveStructure>
 
-      {/* 7. Small Intestine (Coiled Jejunum & Ileum) */}
+      {/* 7. Small Intestine (Coiled Jejunum & Ileum with AI serosal capillary texture) */}
       <InteractiveStructure
         id="small-intestine"
-        baseColor="#DCA089"
+        baseColor="#F2CABD"
         systemOpacity={opacity}
-        roughness={0.46}
+        roughness={0.3}
+        metalness={0.04}
         emissiveTint="#F59E0B"
         doubleSided
       >
@@ -567,6 +679,7 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
           <mesh geometry={smallIntestineGeo}>
             <meshStandardMaterial
               {...materialProps}
+              map={serosaSmallBowelAlbedo}
               bumpMap={mucosaBump}
               bumpScale={0.0018}
             />
@@ -574,12 +687,13 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
         )}
       </InteractiveStructure>
 
-      {/* 8. Large Intestine (Caecum + Appendix, Colon & Rectum) */}
+      {/* 8. Large Intestine (Caecum + Appendix, Haustrated Colon, Anterior Taenia Coli & Rectum) */}
       <InteractiveStructure
         id="large-intestine"
-        baseColor="#BA7D67"
+        baseColor="#DBAE9E"
         systemOpacity={opacity}
-        roughness={0.48}
+        roughness={0.34}
+        metalness={0.03}
         emissiveTint="#F59E0B"
         doubleSided
       >
@@ -588,13 +702,18 @@ export function DigestiveSystem({ opacity }: DigestiveSystemProps) {
             <mesh geometry={largeIntestineGeo}>
               <meshStandardMaterial
                 {...materialProps}
+                map={serosaColonAlbedo}
                 bumpMap={mucosaBump}
-                bumpScale={0.002}
+                bumpScale={0.0022}
               />
+            </mesh>
+            {/* Subtle anatomical anterior Taenia Coli smooth-muscle band hugging colon haustra */}
+            <mesh geometry={taeniaColiGeo}>
+              <meshStandardMaterial {...materialProps} color="#D8B7AA" roughness={0.44} />
             </mesh>
             {/* Vermiform Appendix (RIF) */}
             <mesh geometry={appendixGeo}>
-              <meshStandardMaterial {...materialProps} color="#C98A75" />
+              <meshStandardMaterial {...materialProps} color="#D49C8A" map={serosaStomachAlbedo} />
             </mesh>
           </group>
         )}

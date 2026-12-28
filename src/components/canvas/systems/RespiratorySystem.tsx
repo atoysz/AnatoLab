@@ -4,6 +4,7 @@ import { InteractiveStructure } from '../InteractiveStructure';
 import {
   buildSculptedTubeGeometry,
   createParenchymaBumpTexture,
+  getAiOrganTexture,
 } from './organTextures';
 
 interface RespiratorySystemProps {
@@ -87,7 +88,7 @@ function createLungLobeGeometry(lobe: LungLobeKind): THREE.BufferGeometry {
   const HALF_Z = 0.058;
   const Y_MIN = -0.098;
   const Y_MAX = 0.104;
-  const GAP = 0.0022;
+  const GAP = 0.0008;
 
   const yOblique = (z: number) => -0.01 - 0.86 * z;
   const yHoriz = 0.012;
@@ -141,8 +142,8 @@ function createLungLobeGeometry(lobe: LungLobeKind): THREE.BufferGeometry {
     const yNorm = THREE.MathUtils.clamp((y - (Y_MIN + Y_MAX) * 0.5) / ((Y_MAX - Y_MIN) * 0.5), -0.98, 0.98);
     const zNorm = THREE.MathUtils.clamp(z / HALF_Z, -0.98, 0.98);
     const envelopeX = Math.sqrt(Math.max(0.06, 1 - 0.55 * yNorm * yNorm - 0.55 * zNorm * zNorm));
-    // Softly pinch edges right near the fissure planes for crisp realistic rounded lobe rims
-    const edgeRound = Math.sqrt(Math.max(0.08, 1 - uy * uy * 0.35));
+    // Softly pinch edges right near the fissure planes for crisp realistic anatomical grooves
+    const edgeRound = Math.sqrt(Math.max(0.24, 1 - uy * uy * 0.16));
     const x = ux * HALF_X * envelopeX * edgeRound;
 
     const [ox, oy, oz] = applyLungOuterContour(x, y, z, isLeft);
@@ -248,6 +249,7 @@ function createDiaphragmDomeGeometry(): THREE.BufferGeometry {
 }
 
 export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
+  const lungAlbedo = useMemo(() => getAiOrganTexture('lung', 1.6, 1.6), []);
   const lungBump = useMemo(() => createParenchymaBumpTexture('lung'), []);
   const muscleBump = useMemo(() => createParenchymaBumpTexture('muscle'), []);
 
@@ -409,6 +411,68 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
     []
   );
 
+  // Bilateral pulmonary hilar vascular stubs (pulmonary artery + pulmonary veins at medial hilum)
+  const rightHilumArteryGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [-0.014, 0.452, 0.024],
+          [-0.036, 0.450, 0.020],
+          [-0.056, 0.448, 0.015],
+        ],
+        () => 0.0064,
+        12,
+        10,
+        true
+      ),
+    []
+  );
+  const leftHilumArteryGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [0.018, 0.458, 0.024],
+          [0.040, 0.460, 0.018],
+          [0.060, 0.458, 0.012],
+        ],
+        () => 0.0062,
+        12,
+        10,
+        true
+      ),
+    []
+  );
+  const rightHilumVeinGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [-0.016, 0.432, 0.022],
+          [-0.038, 0.430, 0.018],
+          [-0.056, 0.428, 0.012],
+        ],
+        () => 0.0052,
+        12,
+        10,
+        true
+      ),
+    []
+  );
+  const leftHilumVeinGeo = useMemo(
+    () =>
+      buildSculptedTubeGeometry(
+        [
+          [0.022, 0.434, 0.022],
+          [0.044, 0.432, 0.018],
+          [0.062, 0.430, 0.012],
+        ],
+        () => 0.0052,
+        12,
+        10,
+        true
+      ),
+    []
+  );
+
   // 15 C-shaped hyaline cartilage tracheal rings (open posteriorly for trachealis muscle)
   const trachealRings = useMemo(() => {
     const rings: { y: number; z: number }[] = [];
@@ -441,6 +505,10 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
       leftLowerSpurGeo.dispose();
       rightCrusGeo.dispose();
       leftCrusGeo.dispose();
+      rightHilumArteryGeo.dispose();
+      leftHilumArteryGeo.dispose();
+      rightHilumVeinGeo.dispose();
+      leftHilumVeinGeo.dispose();
     };
   }, [
     lungBump,
@@ -460,6 +528,10 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
     leftLowerSpurGeo,
     rightCrusGeo,
     leftCrusGeo,
+    rightHilumArteryGeo,
+    leftHilumArteryGeo,
+    rightHilumVeinGeo,
+    leftHilumVeinGeo,
   ]);
 
   return (
@@ -504,7 +576,7 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
                 rotation={[Math.PI / 2, 0, -Math.PI * 0.28]}
               >
                 <torusGeometry args={[0.0102, 0.0019, 8, 20, Math.PI * 1.56]} />
-                <meshStandardMaterial {...materialProps} color="#F2EAE2" />
+                <meshStandardMaterial {...materialProps} color="#D2E0E9" roughness={0.28} />
               </mesh>
             ))}
 
@@ -535,16 +607,30 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
             <mesh geometry={leftLowerSpurGeo}>
               <meshStandardMaterial {...materialProps} />
             </mesh>
+
+            {/* Bilateral Pulmonary Hilar Vessels (RALS: Right Artery Anterior, Left Artery Superior) */}
+            <mesh geometry={rightHilumArteryGeo}>
+              <meshStandardMaterial {...materialProps} color="#4C5096" roughness={0.26} />
+            </mesh>
+            <mesh geometry={leftHilumArteryGeo}>
+              <meshStandardMaterial {...materialProps} color="#4C5096" roughness={0.26} />
+            </mesh>
+            <mesh geometry={rightHilumVeinGeo}>
+              <meshStandardMaterial {...materialProps} color="#D12834" roughness={0.24} />
+            </mesh>
+            <mesh geometry={leftHilumVeinGeo}>
+              <meshStandardMaterial {...materialProps} color="#D12834" roughness={0.24} />
+            </mesh>
           </group>
         )}
       </InteractiveStructure>
 
-      {/* 2. Right Lung — Superior Lobe */}
+      {/* 2. Right Lung — Superior Lobe (AI polygonal secondary lobule parenchyma + moist visceral pleura) */}
       <InteractiveStructure
         id="right-lung-superior"
-        baseColor="#E89BAB"
+        baseColor="#F6E0E4"
         systemOpacity={opacity}
-        roughness={0.56}
+        roughness={0.34}
         emissiveTint="#F472B6"
         doubleSided
       >
@@ -555,8 +641,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
           >
             <meshStandardMaterial
               {...materialProps}
+              map={lungAlbedo}
               bumpMap={lungBump}
-              bumpScale={0.0022}
+              bumpScale={0.002}
             />
           </mesh>
         )}
@@ -565,9 +652,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
       {/* 3. Right Lung — Middle Lobe (between Horizontal & Oblique Fissures) */}
       <InteractiveStructure
         id="right-lung-middle"
-        baseColor="#DF8D9E"
+        baseColor="#EDD2D8"
         systemOpacity={opacity}
-        roughness={0.56}
+        roughness={0.34}
         emissiveTint="#F472B6"
         doubleSided
       >
@@ -578,8 +665,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
           >
             <meshStandardMaterial
               {...materialProps}
+              map={lungAlbedo}
               bumpMap={lungBump}
-              bumpScale={0.0022}
+              bumpScale={0.002}
             />
           </mesh>
         )}
@@ -588,9 +676,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
       {/* 4. Right Lung — Inferior Lobe */}
       <InteractiveStructure
         id="right-lung-inferior"
-        baseColor="#D58294"
+        baseColor="#E4C6CE"
         systemOpacity={opacity}
-        roughness={0.58}
+        roughness={0.36}
         emissiveTint="#F472B6"
         doubleSided
       >
@@ -601,8 +689,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
           >
             <meshStandardMaterial
               {...materialProps}
+              map={lungAlbedo}
               bumpMap={lungBump}
-              bumpScale={0.0024}
+              bumpScale={0.0022}
             />
           </mesh>
         )}
@@ -611,9 +700,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
       {/* 5. Left Lung — Superior Lobe (with sculpted Cardiac Notch & Lingula) */}
       <InteractiveStructure
         id="left-lung-superior"
-        baseColor="#E596A6"
+        baseColor="#F3DCE1"
         systemOpacity={opacity}
-        roughness={0.56}
+        roughness={0.34}
         emissiveTint="#F472B6"
         doubleSided
       >
@@ -624,8 +713,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
           >
             <meshStandardMaterial
               {...materialProps}
+              map={lungAlbedo}
               bumpMap={lungBump}
-              bumpScale={0.0022}
+              bumpScale={0.002}
             />
           </mesh>
         )}
@@ -634,9 +724,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
       {/* 6. Left Lung — Inferior Lobe */}
       <InteractiveStructure
         id="left-lung-inferior"
-        baseColor="#D48192"
+        baseColor="#E3C4CC"
         systemOpacity={opacity}
-        roughness={0.58}
+        roughness={0.36}
         emissiveTint="#F472B6"
         doubleSided
       >
@@ -647,8 +737,9 @@ export function RespiratorySystem({ opacity }: RespiratorySystemProps) {
           >
             <meshStandardMaterial
               {...materialProps}
+              map={lungAlbedo}
               bumpMap={lungBump}
-              bumpScale={0.0024}
+              bumpScale={0.0022}
             />
           </mesh>
         )}

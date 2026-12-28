@@ -232,7 +232,7 @@ export function TopBar() {
   };
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex justify-center px-2.5 pt-2.5 sm:px-4 sm:pt-4">
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex select-none justify-center px-2.5 pt-2.5 sm:px-4 sm:pt-4">
       <div className="anatolab-glass pointer-events-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-2xl px-2.5 py-2 sm:flex-nowrap sm:gap-3 sm:px-4">
         {/* Left: Brand Badge + Subtle External Link to MedChamp */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
