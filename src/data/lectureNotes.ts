@@ -295,6 +295,12 @@ interface LectureMatchResult {
 
 function getNoteTerms(note: LectureNoteEntry): { term: string; isAlias: boolean }[] {
   const terms: { term: string; isAlias: boolean }[] = [{ term: note.name, isAlias: false }];
+  if (note.name.includes('&')) {
+    const prefix = note.name.split('&')[0]?.trim();
+    if (prefix && prefix.length >= 5) {
+      terms.push({ term: prefix, isAlias: true });
+    }
+  }
   if (note.aliases) {
     for (const a of note.aliases) {
       terms.push({ term: a, isAlias: true });
@@ -303,25 +309,64 @@ function getNoteTerms(note: LectureNoteEntry): { term: string; isAlias: boolean 
   return terms;
 }
 
+function extractLaterality(raw: string): 'left' | 'right' | null {
+  const s = raw.trim();
+  const hasLeft =
+    /(^|[\s._(-])left([\s._)-]|$)/i.test(s) ||
+    /[._-]l$/i.test(s) ||
+    /\(l\)/i.test(s);
+  const hasRight =
+    /(^|[\s._(-])right([\s._)-]|$)/i.test(s) ||
+    /[._-]r$/i.test(s) ||
+    /\(r\)/i.test(s);
+  if (hasLeft && hasRight) return null;
+  if (hasLeft) return 'left';
+  if (hasRight) return 'right';
+  return null;
+}
+
+function hasLateralityConflict(candidateRaw: string, termRaw: string): boolean {
+  const termSide = extractLaterality(termRaw);
+  if (!termSide) return false;
+  return extractLaterality(candidateRaw) !== termSide;
+}
+
 function matchCandidateList(
   candidates: string[],
   notes: LectureNoteEntry[]
 ): LectureMatchResult | null {
-  const cleaned = candidates
-    .map((c) => normalizeAnatomyTerm(c))
-    .filter((c) => c.length > 0);
-  if (cleaned.length === 0) return null;
+  const pairs = candidates
+    .map((raw) => ({ raw, norm: normalizeAnatomyTerm(raw) }))
+    .filter((p) => p.norm.length > 0);
+  if (pairs.length === 0) return null;
 
-  // Pass 1: exact normalized match against note name or alias
-  for (const cand of cleaned) {
+  // Pass 1a: exact normalized match against primary note name
+  for (const cand of pairs) {
+    for (const note of notes) {
+      if (hasLateralityConflict(cand.raw, note.name)) continue;
+      if (cand.norm === normalizeAnatomyTerm(note.name)) {
+        return {
+          note,
+          matchedByAlias: false,
+          exactNameMatch: true,
+          matchedTerm: note.name,
+        };
+      }
+    }
+  }
+
+  // Pass 1b: exact normalized match against aliases
+  for (const cand of pairs) {
     for (const note of notes) {
       for (const { term, isAlias } of getNoteTerms(note)) {
+        if (!isAlias) continue;
+        if (hasLateralityConflict(cand.raw, term)) continue;
         const normTerm = normalizeAnatomyTerm(term);
-        if (normTerm && cand === normTerm) {
+        if (normTerm && cand.norm === normTerm) {
           return {
             note,
-            matchedByAlias: isAlias,
-            exactNameMatch: !isAlias,
+            matchedByAlias: true,
+            exactNameMatch: false,
             matchedTerm: term,
           };
         }
@@ -329,20 +374,42 @@ function matchCandidateList(
     }
   }
 
-  // Pass 2: stripped-parenthetical or singularized exact match
-  for (const cand of cleaned) {
-    const candStripped = singularizeAnatomyTerm(stripParentheticals(cand));
+  // Pass 2a: stripped-parenthetical or singularized match against primary note name
+  for (const cand of pairs) {
+    const candStripped = singularizeAnatomyTerm(stripParentheticals(cand.norm));
+    if (!candStripped) continue;
+    for (const note of notes) {
+      if (hasLateralityConflict(cand.raw, note.name)) continue;
+      const normStripped = singularizeAnatomyTerm(
+        stripParentheticals(normalizeAnatomyTerm(note.name))
+      );
+      if (normStripped && candStripped === normStripped) {
+        return {
+          note,
+          matchedByAlias: false,
+          exactNameMatch: true,
+          matchedTerm: note.name,
+        };
+      }
+    }
+  }
+
+  // Pass 2b: stripped-parenthetical or singularized match against aliases
+  for (const cand of pairs) {
+    const candStripped = singularizeAnatomyTerm(stripParentheticals(cand.norm));
     if (!candStripped) continue;
     for (const note of notes) {
       for (const { term, isAlias } of getNoteTerms(note)) {
+        if (!isAlias) continue;
+        if (hasLateralityConflict(cand.raw, term)) continue;
         const normStripped = singularizeAnatomyTerm(
           stripParentheticals(normalizeAnatomyTerm(term))
         );
         if (normStripped && candStripped === normStripped) {
           return {
             note,
-            matchedByAlias: isAlias,
-            exactNameMatch: !isAlias,
+            matchedByAlias: true,
+            exactNameMatch: false,
             matchedTerm: term,
           };
         }
@@ -351,15 +418,16 @@ function matchCandidateList(
   }
 
   // Pass 3: word-boundary match for terms of length >= 5
-  for (const cand of cleaned) {
-    const candSing = singularizeAnatomyTerm(stripParentheticals(cand));
+  for (const cand of pairs) {
+    const candSing = singularizeAnatomyTerm(stripParentheticals(cand.norm));
     for (const note of notes) {
       for (const { term, isAlias } of getNoteTerms(note)) {
+        if (hasLateralityConflict(cand.raw, term)) continue;
         const normTerm = normalizeAnatomyTerm(term);
         const normSing = singularizeAnatomyTerm(stripParentheticals(normTerm));
         if (
           normSing.length >= 5 &&
-          (containsWholePhrase(candSing, normSing) || containsWholePhrase(cand, normTerm))
+          (containsWholePhrase(candSing, normSing) || containsWholePhrase(cand.norm, normTerm))
         ) {
           return {
             note,
