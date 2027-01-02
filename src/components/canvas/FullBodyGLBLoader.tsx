@@ -552,8 +552,11 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
       const isIsolatedOther = Boolean(
         !isOspeActive &&
           isolatedId &&
-          info.matchedCatalogId !== isolatedId &&
-          !isSelectedExact
+          (isolatedId.startsWith('sysmesh:')
+            ? isolatedId !== `sysmesh:${info.key}`
+            : isolatedId.startsWith('brain:')
+              ? true
+              : info.matchedCatalogId !== isolatedId && !isSelectedExact)
       );
 
       let effOpacity = opacity;

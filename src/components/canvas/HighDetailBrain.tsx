@@ -301,14 +301,20 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
           ANATOMY_MAP[currentOspeQ.structureId]?.isDeepStructure)
     );
 
+    const isIsolatedBrainPrefix = Boolean(isolatedId && isolatedId.startsWith('brain:'));
+    const isIsolatedSysMeshPrefix = Boolean(isolatedId && isolatedId.startsWith('sysmesh:'));
+
     const isIsolatedExternal = Boolean(
       !isOspeActive &&
         isolatedId &&
-        ANATOMY_MAP[isolatedId]?.system !== 'nervous'
+        (isIsolatedSysMeshPrefix ||
+          (!isIsolatedBrainPrefix && ANATOMY_MAP[isolatedId]?.system !== 'nervous'))
     );
 
     const isIsolatedSpineOrPlexus = Boolean(
       !isOspeActive &&
+        !isIsolatedBrainPrefix &&
+        !isIsolatedSysMeshPrefix &&
         (isolatedId === 'spinal-cord' || isolatedId === 'brachial-plexus')
     );
 
@@ -356,15 +362,16 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
         hiddenSet.has(`brain:${meta.bxId}`) ||
         (Boolean(meta.matchedCatalogId) && hiddenSet.has(`catalog:${meta.matchedCatalogId}`));
 
-      // Isolate Selected support
+      // Isolate Selected support (exact brain node key, system mesh key, or catalog id)
       const hiddenByIsolate =
         isIsolatedExternal ||
         isIsolatedSpineOrPlexus ||
         Boolean(
           !isOspeActive &&
             isolatedId &&
-            meta.matchedCatalogId !== isolatedId &&
-            !isSelectedExact
+            (isIsolatedBrainPrefix
+              ? isolatedId !== `brain:${meta.bxId}`
+              : meta.matchedCatalogId !== isolatedId && !isSelectedExact)
         );
 
       let effOpacity = visible ? opacity : 0;

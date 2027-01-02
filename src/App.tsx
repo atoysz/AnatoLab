@@ -15,10 +15,16 @@ import { useAnatoLabStore } from './store/useAnatoLabStore';
 
 export default function App() {
   const applyDeepLink = useAnatoLabStore((s) => s.applyDeepLink);
+  const loadDefaultLectureNotes = useAnatoLabStore((s) => s.loadDefaultLectureNotes);
   const mode = useAnatoLabStore((s) => s.mode);
   const localModel = useAnatoLabStore((s) => s.localModel);
   const loadLocalModel = useAnatoLabStore((s) => s.loadLocalModel);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
+
+  // Load pluggable UiTM lecture-notes.json overlay on startup
+  useEffect(() => {
+    void loadDefaultLectureNotes();
+  }, [loadDefaultLectureNotes]);
 
   // URL Deep-Linking (?structure=<id>&system=<system>) for MedChamp V2 flashcard links
   useEffect(() => {

@@ -19,6 +19,13 @@ import {
   type HemisphereFilter,
   type NeuroSubLayerId,
 } from '../data/brainManifest';
+import {
+  loadStoredCustomLectureNotes,
+  mergeLectureNotes,
+  parseLectureNotesJson,
+  persistCustomLectureNotes,
+  type LectureNoteEntry,
+} from '../data/lectureNotes';
 import type { SlicerMode } from '../components/canvas/clippingPlane';
 import { getInitialLiteMode, persistLiteMode } from '../utils/devicePerformance';
 
@@ -191,6 +198,12 @@ interface AnatoLabState {
   activeTourId: string | null;
   activeTourStopIndex: number;
 
+  // Pluggable UiTM Lecture Notes Overlay
+  defaultLectureNotes: LectureNoteEntry[];
+  customLectureNotes: LectureNoteEntry[];
+  lectureNotes: LectureNoteEntry[];
+  lectureNotesFileName: string | null;
+
   // Actions
   setAvailableGlbSystems: (map: Partial<Record<BodySystemId, string>>) => void;
   toggleSystem: (id: BodySystemId) => void;
@@ -312,6 +325,14 @@ interface AnatoLabState {
       subLayers: Partial<Record<NeuroSubLayerId, boolean>>;
     }
   ) => void;
+
+  // Pluggable Lecture Notes Overlay actions
+  loadDefaultLectureNotes: () => Promise<void>;
+  importLectureNotesJson: (
+    rawText: string,
+    fileName?: string
+  ) => { ok: boolean; count: number; error?: string };
+  resetLectureNotesToDefault: () => void;
 }
 
 function buildInitialSystems(): Record<BodySystemId, SystemLayerState> {
@@ -371,6 +392,7 @@ function persistCustomPins(pins: CustomSurfacePin[]): void {
 
 let cameraNonce = 1;
 let brainFocusCounter = 1;
+const initialCustomLectureNotes = loadStoredCustomLectureNotes();
 
 export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
   activeSystems: buildInitialSystems(),
@@ -444,6 +466,11 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
 
   activeTourId: null,
   activeTourStopIndex: 0,
+
+  defaultLectureNotes: [],
+  customLectureNotes: initialCustomLectureNotes,
+  lectureNotes: initialCustomLectureNotes,
+  lectureNotesFileName: null,
 
   setAvailableGlbSystems: (map) => set({ availableGlbSystems: map }),
 
@@ -595,9 +622,19 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
           })),
         };
       }
-      if (!state.selectedId) return state;
+      let isolateKey: string | null = null;
+      if (state.selectedBrainNodeId !== null) {
+        isolateKey = `brain:${state.selectedBrainNodeId}`;
+      } else if (state.selectedSystemMesh) {
+        isolateKey = `sysmesh:${state.selectedSystemMesh.key}`;
+      } else if (state.selectedId) {
+        isolateKey = state.selectedId;
+      }
+      if (!isolateKey) return state;
+      const nextIsolated = state.isolatedId === isolateKey ? null : isolateKey;
       return {
-        isolatedId: state.isolatedId === state.selectedId ? null : state.selectedId,
+        isolatedId: nextIsolated,
+        fadeOthersMode: nextIsolated ? false : state.fadeOthersMode,
       };
     }),
 
@@ -1467,6 +1504,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         selectedBrainNodeId: nodeId,
         selectedSystemMesh: null,
         selectedId: opts?.matchedCatalogId ?? null,
+        isolatedId: null,
         unmappedSelection: null,
         leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
@@ -1661,6 +1699,7 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         selectedSystemMesh: mesh,
         selectedBrainNodeId: null,
         selectedId: mesh.matchedCatalogId,
+        isolatedId: null,
         unmappedSelection: null,
         leftDockOpen: isDesktopViewport() ? state.leftDockOpen : false,
         rightInspectorOpen: true,
@@ -1726,5 +1765,59 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
         cortexOpacity: neuroConfig ? neuroConfig.cortexOpacity : state.cortexOpacity,
       };
     });
+  },
+
+  // Pluggable Lecture Notes Overlay
+  loadDefaultLectureNotes: async () => {
+    try {
+      const res = await fetch('/data/lecture-notes.json', { cache: 'no-cache' });
+      if (!res.ok) return;
+      const contentType = (res.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) return;
+      const raw = await res.json();
+      const parsed = parseLectureNotesJson(raw);
+      if (parsed.error) return;
+      set((state) => ({
+        defaultLectureNotes: parsed.notes,
+        lectureNotes: mergeLectureNotes(parsed.notes, state.customLectureNotes),
+      }));
+    } catch {
+      // Gracefully keep atlas built-in content if overlay file is absent
+    }
+  },
+
+  importLectureNotesJson: (rawText, fileName) => {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(rawText);
+    } catch {
+      return {
+        ok: false,
+        count: 0,
+        error: 'Invalid JSON syntax. Please check the file format and try again.',
+      };
+    }
+    const parsed = parseLectureNotesJson(raw);
+    if (parsed.error) {
+      return { ok: false, count: 0, error: parsed.error };
+    }
+    const state = get();
+    const nextCustom = mergeLectureNotes(state.customLectureNotes, parsed.notes);
+    persistCustomLectureNotes(nextCustom);
+    set({
+      customLectureNotes: nextCustom,
+      lectureNotes: mergeLectureNotes(state.defaultLectureNotes, nextCustom),
+      lectureNotesFileName: fileName ?? state.lectureNotesFileName,
+    });
+    return { ok: true, count: parsed.notes.length };
+  },
+
+  resetLectureNotesToDefault: () => {
+    persistCustomLectureNotes([]);
+    set((state) => ({
+      customLectureNotes: [],
+      lectureNotes: state.defaultLectureNotes,
+      lectureNotesFileName: null,
+    }));
   },
 }));
