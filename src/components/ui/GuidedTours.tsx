@@ -1,6 +1,8 @@
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   Compass,
   GraduationCap,
@@ -9,34 +11,70 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
-import { GUIDED_TOURS, type GuidedTour, type GuidedTourStop } from '../../data/guidedTours';
+import {
+  GUIDED_TOURS,
+  type GuidedTour,
+  type GuidedTourStop,
+  type TourCategoryGroup,
+} from '../../data/guidedTours';
+import { normalizeAnatomyTerm } from '../../data/lectureNotes';
 import { matchMeshToCatalog } from '../../data/meshMatcher';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
+
+type CategoryFilter = 'all' | TourCategoryGroup;
+
+const CATEGORY_TABS: { id: CategoryFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'cns', label: 'CNS' },
+  { id: 'thorax', label: 'Thorax' },
+  { id: 'abdomen', label: 'Abdomen' },
+  { id: 'msk', label: 'MSK' },
+];
 
 export function GuidedTours() {
   const activeTourId = useAnatoLabStore((s) => s.activeTourId);
   const activeTourStopIndex = useAnatoLabStore((s) => s.activeTourStopIndex);
   const brainManifest = useAnatoLabStore((s) => s.brainManifest);
+  const discoveredSystemMeshes = useAnatoLabStore((s) => s.discoveredSystemMeshes);
 
   const setActiveTourState = useAnatoLabStore((s) => s.setActiveTourState);
   const applyTourSystems = useAnatoLabStore((s) => s.applyTourSystems);
   const resetDefaultLayers = useAnatoLabStore((s) => s.resetDefaultLayers);
   const resetNeuroSubLayers = useAnatoLabStore((s) => s.resetNeuroSubLayers);
   const selectBrainNode = useAnatoLabStore((s) => s.selectBrainNode);
+  const selectSystemMesh = useAnatoLabStore((s) => s.selectSystemMesh);
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
   const flyCameraTo = useAnatoLabStore((s) => s.flyCameraTo);
   const setRightPanelTab = useAnatoLabStore((s) => s.setRightPanelTab);
+
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
 
   const activeTour = activeTourId
     ? GUIDED_TOURS.find((t) => t.id === activeTourId) ?? null
     : null;
 
+  const filteredTours = useMemo(
+    () =>
+      categoryFilter === 'all'
+        ? GUIDED_TOURS
+        : GUIDED_TOURS.filter((t) => t.categoryGroup === categoryFilter),
+    [categoryFilter]
+  );
+
+  const totalStops = useMemo(
+    () => GUIDED_TOURS.reduce((sum, t) => sum + t.stops.length, 0),
+    []
+  );
+
   const focusStop = (stop: GuidedTourStop) => {
     // 1. Prefer matching the real 437-part Z-Anatomy brain mesh if brainQuery is specified
     if (stop.brainQuery && brainManifest.length > 0) {
       const q = stop.brainQuery.toLowerCase();
+      const exactMatches = brainManifest.filter((n) => n.label.toLowerCase() === q);
       const match =
-        brainManifest.find((n) => n.label.toLowerCase() === q) ??
+        exactMatches.find((n) => n.side === 'median') ??
+        exactMatches.find((n) => n.side === 'left') ??
+        exactMatches[0] ??
         brainManifest.find((n) => n.label.toLowerCase().includes(q));
       if (match) {
         selectBrainNode(match.id, {
@@ -50,13 +88,34 @@ export function GuidedTours() {
       }
     }
 
-    // 2. Fall back cleanly to MBBS catalog structure
+    // 2. Match discovered full-body Z-Anatomy GLB bone, muscle, or vessel mesh
+    if (stop.systemMeshQuery) {
+      const qNorm = normalizeAnatomyTerm(stop.systemMeshQuery);
+      const allMeshes = Object.values(discoveredSystemMeshes).flat();
+      const exactMatches = allMeshes.filter(
+        (m) =>
+          normalizeAnatomyTerm(m.baseName) === qNorm ||
+          normalizeAnatomyTerm(m.label) === qNorm
+      );
+      const mesh =
+        exactMatches.find((m) => m.side === 'median') ??
+        exactMatches.find((m) => m.side === 'right') ??
+        exactMatches.find((m) => m.side === 'left') ??
+        exactMatches[0] ??
+        allMeshes.find((m) => normalizeAnatomyTerm(m.baseName).includes(qNorm));
+      if (mesh) {
+        selectSystemMesh(mesh, { requestMeshFocus: true });
+        return;
+      }
+    }
+
+    // 3. Fall back cleanly to MBBS catalog structure
     if (stop.catalogId && ANATOMY_MAP[stop.catalogId]) {
       selectStructure(stop.catalogId);
       return;
     }
 
-    // 3. Explicit camera coordinates fallback
+    // 4. Explicit camera coordinates fallback
     if (stop.cameraPosition && stop.cameraTarget) {
       flyCameraTo(stop.cameraPosition, stop.cameraTarget);
     }
@@ -81,18 +140,23 @@ export function GuidedTours() {
     return (
       <div className="anatolab-scroll flex-1 space-y-3 overflow-y-auto p-4">
         <div className="rounded-xl border border-[#4F86E8]/22 bg-gradient-to-br from-[#4F86E8]/[0.1] to-transparent p-3.5 dark:from-[#4F86E8]/[0.18]">
-          <div className="flex items-center gap-2">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#4F86E8] text-white">
-              <Route className="h-3.5 w-3.5" />
-            </div>
-            <div>
-              <div className="font-display text-xs font-bold text-slate-900 dark:text-white">
-                Guided MBBS 3D Tours
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#4F86E8] text-white">
+                <Route className="h-3.5 w-3.5" />
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-300">
-                Auto-dissecting anatomical walkthroughs
+              <div>
+                <div className="font-display text-xs font-bold text-slate-900 dark:text-white">
+                  Guided MBBS 3D Tours
+                </div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-300">
+                  Auto-dissecting anatomical walkthroughs
+                </div>
               </div>
             </div>
+            <span className="shrink-0 rounded-full bg-[#4F86E8]/14 px-2 py-0.5 font-mono text-[10px] font-bold text-[#3B73D9] dark:text-blue-200">
+              {GUIDED_TOURS.length} tours · {totalStops} stops
+            </span>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
             Launch a curated walkthrough to peel layers automatically, fly between key landmarks,
@@ -100,8 +164,46 @@ export function GuidedTours() {
           </p>
         </div>
 
+        {/* Category Filter Tabs */}
+        <div
+          role="tablist"
+          aria-label="Filter tours by body region"
+          className="flex items-center gap-1 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {CATEGORY_TABS.map((tab) => {
+            const count =
+              tab.id === 'all'
+                ? GUIDED_TOURS.length
+                : GUIDED_TOURS.filter((t) => t.categoryGroup === tab.id).length;
+            const active = categoryFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCategoryFilter(tab.id)}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  active
+                    ? 'border-[#4F86E8] bg-[#4F86E8] text-white shadow-xs'
+                    : 'border-slate-200/85 bg-white/75 text-slate-600 hover:border-[#4F86E8]/45 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1D37]/75 dark:text-slate-300'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`font-mono text-[9px] ${
+                    active ? 'text-white/85' : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="space-y-2.5">
-          {GUIDED_TOURS.map((tour) => (
+          {filteredTours.map((tour) => (
             <div
               key={tour.id}
               className="rounded-2xl border border-slate-200/85 bg-white/80 p-3.5 transition hover:border-[#4F86E8]/45 dark:border-blue-300/15 dark:bg-[#0D1D37]/80"
@@ -230,15 +332,26 @@ export function GuidedTours() {
           </p>
         </div>
 
-        {/* Quick AI Tutor Jump */}
-        <button
-          type="button"
-          onClick={() => setRightPanelTab('tutor')}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#4F86E8]/30 bg-white/80 px-3 py-2 text-xs font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8]/10 dark:bg-[#0D1D37]/80 dark:text-blue-200"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          <span>Quiz or Ask AI Tutor About This Stop</span>
-        </button>
+        {/* Quick Jump Actions: Study Guide & AI Tutor */}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setRightPanelTab('inspector')}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/85 px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8] hover:text-[#4F86E8] dark:border-blue-300/18 dark:bg-[#0D1D37]/80 dark:text-slate-200"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-[#4F86E8]" />
+            <span>Study Guide</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setRightPanelTab('tutor')}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-[#4F86E8]/30 bg-white/85 px-2.5 py-2 text-xs font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8]/10 dark:bg-[#0D1D37]/80 dark:text-blue-200"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Ask AI Tutor</span>
+          </button>
+        </div>
 
         {/* Stop List */}
         <div className="space-y-1 pt-1">
