@@ -5,6 +5,7 @@ import {
   Eye,
   EyeOff,
   FlipHorizontal2,
+  HardDrive,
   MapPin,
   Pin,
   RotateCcw,
@@ -12,6 +13,7 @@ import {
   Scissors,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
 import { formatSideLabel } from '../../data/brainManifest';
@@ -65,8 +67,11 @@ export function BottomToolbar() {
   const slicerMode = useAnatoLabStore((s) => s.slicerMode);
   const slicerPosition = useAnatoLabStore((s) => s.slicerPosition);
   const slicerFlipped = useAnatoLabStore((s) => s.slicerFlipped);
+  const loadedFromOfflineCache = useAnatoLabStore((s) => s.loadedFromOfflineCache);
+  const offlineCacheBadgeDismissed = useAnatoLabStore((s) => s.offlineCacheBadgeDismissed);
 
   const resetView = useAnatoLabStore((s) => s.resetView);
+  const dismissOfflineCacheBadge = useAnatoLabStore((s) => s.dismissOfflineCacheBadge);
   const toggleXray = useAnatoLabStore((s) => s.toggleXray);
   const toggleFadeOthers = useAnatoLabStore((s) => s.toggleFadeOthers);
   const hideSelectedStructure = useAnatoLabStore((s) => s.hideSelectedStructure);
@@ -265,6 +270,24 @@ export function BottomToolbar() {
               Click to inspect mesh
             </span>
           </div>
+        ) : loadedFromOfflineCache && !offlineCacheBadgeDismissed ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="anatolab-glass pointer-events-auto flex items-center gap-1.5 rounded-full border-emerald-500/30 px-2.5 py-1 text-[11px] font-medium text-emerald-700 shadow-sm dark:border-emerald-400/25 dark:text-emerald-300"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            <HardDrive className="h-3 w-3 shrink-0" />
+            <span>Loaded from offline cache</span>
+            <button
+              type="button"
+              onClick={dismissOfflineCacheBadge}
+              aria-label="Dismiss offline cache badge"
+              className="ml-0.5 rounded-full p-0.5 text-emerald-600/75 transition hover:bg-emerald-500/15 hover:text-emerald-800 dark:text-emerald-300/75 dark:hover:text-emerald-100"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
         ) : null)}
 
       {/* Drop Pin Mode Bar + Export/Import JSON Controls */}
@@ -404,7 +427,7 @@ export function BottomToolbar() {
         <button
           type="button"
           onClick={resetView}
-          className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-[#4F86E8] dark:text-slate-200 dark:hover:bg-white/8 dark:hover:text-blue-300"
+          className="inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-[#4F86E8] dark:text-slate-200 dark:hover:bg-white/8 dark:hover:text-blue-300"
           title="Reset camera and restore scene (Shortcut: R)"
         >
           <RotateCcw className="h-3.5 w-3.5" />
@@ -422,7 +445,7 @@ export function BottomToolbar() {
               onClick={toggleFadeOthers}
               disabled={!hasSelection && !fadeOthersMode}
               aria-pressed={fadeOthersMode}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
                 fadeOthersMode
                   ? 'bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30'
                   : hasSelection
@@ -443,7 +466,7 @@ export function BottomToolbar() {
               type="button"
               onClick={hideSelectedStructure}
               disabled={!hasSelection}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
                 hasSelection
                   ? 'text-slate-700 hover:bg-amber-500/12 hover:text-amber-700 dark:text-slate-200 dark:hover:text-amber-300'
                   : 'cursor-not-allowed text-slate-400 opacity-50 dark:text-slate-500'
@@ -462,7 +485,7 @@ export function BottomToolbar() {
               type="button"
               onClick={showAllDissected}
               disabled={!canShowAll}
-              className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
                 canShowAll
                   ? 'bg-emerald-500/14 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:bg-emerald-500/20 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white'
                   : 'cursor-not-allowed text-slate-400 opacity-45 dark:text-slate-500'
@@ -487,7 +510,7 @@ export function BottomToolbar() {
           type="button"
           onClick={toggleXray}
           aria-pressed={xrayMode}
-          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+          className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
             xrayMode
               ? 'bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30'
               : 'text-slate-700 hover:bg-slate-100 hover:text-[#4F86E8] dark:text-slate-200 dark:hover:bg-white/8 dark:hover:text-blue-300'
@@ -504,7 +527,7 @@ export function BottomToolbar() {
             type="button"
             onClick={togglePins}
             aria-pressed={showPins}
-            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
               showPins
                 ? 'bg-[#4F86E8]/14 text-[#3B73D9] dark:bg-[#4F86E8]/25 dark:text-blue-200'
                 : 'text-slate-700 hover:bg-slate-100 hover:text-[#4F86E8] dark:text-slate-200 dark:hover:bg-white/8 dark:hover:text-blue-300'
@@ -521,8 +544,9 @@ export function BottomToolbar() {
           <button
             type="button"
             onClick={toggleDropPinMode}
+            aria-label="Drop custom landmark pin"
             aria-pressed={dropPinMode}
-            className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+            className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
               dropPinMode
                 ? 'bg-rose-600 text-white shadow-sm shadow-rose-600/30'
                 : 'text-slate-700 hover:bg-slate-100 hover:text-rose-600 dark:text-slate-200 dark:hover:bg-white/8 dark:hover:text-rose-300'
@@ -550,7 +574,7 @@ export function BottomToolbar() {
           type="button"
           onClick={() => setSlicerOpen((prev) => !prev)}
           aria-pressed={isSlicerActive || slicerOpen}
-          className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
+          className={`inline-flex min-h-[44px] shrink-0 sm:min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
             isSlicerActive
               ? 'bg-[#4F86E8] text-white shadow-sm shadow-[#4F86E8]/30'
               : slicerOpen

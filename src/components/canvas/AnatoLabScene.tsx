@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from 'react';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { ContactShadows, Environment, Html, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { BODY_SYSTEMS, type BodySystemId } from '../../data/systemsRegistry';
@@ -12,6 +12,7 @@ import { FullBodyGLBLoader } from './FullBodyGLBLoader';
 import { HighDetailBrain, useBrainManifestLoader } from './HighDetailBrain';
 import { PinProjector } from './pinProjection';
 import { ClippingPlaneVisual } from './ClippingPlaneVisual';
+import { registerSceneInvalidator, scheduleSceneInvalidate } from './sceneInvalidate';
 import { NervousSystem } from './systems/NervousSystem';
 import { SpinalNervousSystem } from './systems/SpinalNervousSystem';
 import { SkeletalSystem } from './systems/SkeletalSystem';
@@ -70,12 +71,31 @@ function LocalModelErrorFallback() {
   );
 }
 
+function SceneInvalidator() {
+  const invalidate = useThree((s) => s.invalidate);
+
+  useEffect(() => {
+    registerSceneInvalidator(invalidate);
+    invalidate();
+    const unsub = useAnatoLabStore.subscribe(() => {
+      scheduleSceneInvalidate();
+    });
+    return () => {
+      unsub();
+      registerSceneInvalidator(null);
+    };
+  }, [invalidate]);
+
+  return null;
+}
+
 function AnatomyStageContent() {
   const activeSystems = useAnatoLabStore((s) => s.activeSystems);
   const availableGlbSystems = useAnatoLabStore((s) => s.availableGlbSystems);
   const localModel = useAnatoLabStore((s) => s.localModel);
   const localModelOpacity = useAnatoLabStore((s) => s.localModelOpacity);
   const theme = useAnatoLabStore((s) => s.theme);
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
 
   // Lazy-mount each body system on first enable, then keep GLBs mounted so toggling layers is instant (0ms)
   const [mountedSystems, setMountedSystems] = useState<Partial<Record<BodySystemId, boolean>>>(() => {
@@ -106,69 +126,91 @@ function AnatomyStageContent() {
 
   return (
     <>
-      {/* Medical-atlas studio three-point + rim lighting */}
-      <ambientLight intensity={isDark ? 0.42 : 0.62} />
-      <hemisphereLight
-        args={[
-          isDark ? '#A5C7FF' : '#FFFFFF',
-          isDark ? '#0B162C' : '#D4E1F5',
-          isDark ? 0.52 : 0.62,
-        ]}
-      />
-      <directionalLight
-        position={[2.4, 3.2, 2.8]}
-        intensity={isDark ? 1.55 : 1.32}
-        color="#FFFBF2"
-      />
-      <directionalLight
-        position={[-2.6, 1.5, -2.0]}
-        intensity={isDark ? 0.92 : 0.55}
-        color={isDark ? '#78B4FF' : '#C7DCFF'}
-      />
-      <directionalLight
-        position={[0.4, -1.8, 2.2]}
-        intensity={isDark ? 0.34 : 0.24}
-        color="#FFE4D6"
-      />
-      <pointLight
-        position={[0, 1.05, 1.35]}
-        intensity={isDark ? 0.52 : 0.30}
-        color="#FFFFFF"
-      />
+      <SceneInvalidator />
 
-      <Environment resolution={256} frames={1}>
-        <Lightformer
-          form="rect"
-          intensity={isDark ? 1.8 : 2.2}
-          position={[0, 4, 2.2]}
-          rotation={[Math.PI / 3, 0, 0]}
-          scale={[6, 4, 1]}
-          color="#FFFFFF"
-        />
-        <Lightformer
-          form="ring"
-          intensity={isDark ? 1.65 : 1.15}
-          position={[-4, 1.6, -2]}
-          rotation={[0, Math.PI / 2, 0]}
-          scale={5}
-          color={isDark ? '#78B4FF' : '#DBEAFE'}
-        />
-        <Lightformer
-          form="rect"
-          intensity={isDark ? 1.15 : 1.35}
-          position={[4, 1.2, 2.2]}
-          rotation={[0, -Math.PI / 2.5, 0]}
-          scale={[4, 4, 1]}
-          color="#FFF3E4"
-        />
-        <Lightformer
-          form="circle"
-          intensity={isDark ? 0.9 : 0.8}
-          position={[0.8, 0.5, 3.5]}
-          scale={2.2}
-          color="#FFFFFF"
-        />
-      </Environment>
+      {liteMode ? (
+        /* Lightweight 2-light studio rig for Lite Mode (no IBL Environment or shadows) */
+        <>
+          <hemisphereLight
+            args={[
+              isDark ? '#CFE0FF' : '#FFFFFF',
+              isDark ? '#1A2B4C' : '#CBD5E1',
+              isDark ? 0.95 : 1.08,
+            ]}
+          />
+          <directionalLight
+            position={[2.2, 3.0, 2.8]}
+            intensity={isDark ? 1.5 : 1.35}
+            color="#FFFDF8"
+          />
+        </>
+      ) : (
+        /* Medical-atlas studio three-point + rim lighting */
+        <>
+          <ambientLight intensity={isDark ? 0.42 : 0.62} />
+          <hemisphereLight
+            args={[
+              isDark ? '#A5C7FF' : '#FFFFFF',
+              isDark ? '#0B162C' : '#D4E1F5',
+              isDark ? 0.52 : 0.62,
+            ]}
+          />
+          <directionalLight
+            position={[2.4, 3.2, 2.8]}
+            intensity={isDark ? 1.55 : 1.32}
+            color="#FFFBF2"
+          />
+          <directionalLight
+            position={[-2.6, 1.5, -2.0]}
+            intensity={isDark ? 0.92 : 0.55}
+            color={isDark ? '#78B4FF' : '#C7DCFF'}
+          />
+          <directionalLight
+            position={[0.4, -1.8, 2.2]}
+            intensity={isDark ? 0.34 : 0.24}
+            color="#FFE4D6"
+          />
+          <pointLight
+            position={[0, 1.05, 1.35]}
+            intensity={isDark ? 0.52 : 0.30}
+            color="#FFFFFF"
+          />
+
+          <Environment resolution={256} frames={1}>
+            <Lightformer
+              form="rect"
+              intensity={isDark ? 1.8 : 2.2}
+              position={[0, 4, 2.2]}
+              rotation={[Math.PI / 3, 0, 0]}
+              scale={[6, 4, 1]}
+              color="#FFFFFF"
+            />
+            <Lightformer
+              form="ring"
+              intensity={isDark ? 1.65 : 1.15}
+              position={[-4, 1.6, -2]}
+              rotation={[0, Math.PI / 2, 0]}
+              scale={5}
+              color={isDark ? '#78B4FF' : '#DBEAFE'}
+            />
+            <Lightformer
+              form="rect"
+              intensity={isDark ? 1.15 : 1.35}
+              position={[4, 1.2, 2.2]}
+              rotation={[0, -Math.PI / 2.5, 0]}
+              scale={[4, 4, 1]}
+              color="#FFF3E4"
+            />
+            <Lightformer
+              form="circle"
+              intensity={isDark ? 0.9 : 0.8}
+              position={[0.8, 0.5, 3.5]}
+              scale={2.2}
+              color="#FFFFFF"
+            />
+          </Environment>
+        </>
+      )}
 
       {/* Mode A: Instant Local .glb Model Previewer */}
       {localModel ? (
@@ -260,15 +302,18 @@ function AnatomyStageContent() {
       {/* Real-time MRI/CT Anatomical Cross-Section Slicer Plane & Guide */}
       <ClippingPlaneVisual />
 
-      {/* Soft grounded studio shadow */}
-      <ContactShadows
-        position={[0, -0.88, 0]}
-        opacity={isDark ? 0.45 : 0.24}
-        scale={2.4}
-        blur={2.4}
-        far={1.4}
-        color={isDark ? '#020617' : '#334155'}
-      />
+      {/* Soft grounded studio shadow (disabled in Lite Mode for low-spec GPUs) */}
+      {!liteMode && (
+        <ContactShadows
+          position={[0, -0.88, 0]}
+          opacity={isDark ? 0.45 : 0.24}
+          scale={2.4}
+          blur={2.4}
+          far={1.4}
+          resolution={256}
+          color={isDark ? '#020617' : '#334155'}
+        />
+      )}
 
       {/* Subtle anatomical floor reference ring */}
       <mesh position={[0, -0.878, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}>
@@ -289,6 +334,7 @@ function AnatomyStageContent() {
 export function AnatoLabScene() {
   useBrainManifestLoader();
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
 
   return (
     <div className="anatolab-canvas-wrap touch-none relative h-full w-full">
@@ -304,12 +350,15 @@ export function AnatoLabScene() {
           }
         >
           <Canvas
-            dpr={[1, 2]}
+            key={liteMode ? 'anatolab-canvas-lite' : 'anatolab-canvas-full'}
+            frameloop="demand"
+            dpr={liteMode ? [1, 1.25] : [1, 2]}
+            shadows={!liteMode}
             camera={{ position: [0, 0.06, 3.12], fov: 38, near: 0.05, far: 25 }}
             gl={{
-              antialias: true,
+              antialias: !liteMode,
               alpha: true,
-              powerPreference: 'high-performance',
+              powerPreference: liteMode ? 'low-power' : 'high-performance',
               localClippingEnabled: true,
               toneMapping: THREE.ACESFilmicToneMapping,
               toneMappingExposure: 1.06,

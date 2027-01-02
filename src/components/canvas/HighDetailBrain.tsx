@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -13,6 +13,7 @@ import { matchMeshToCatalog } from '../../data/meshMatcher';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
 import { Z_ANATOMY_WORLD_OFFSET, Z_ANATOMY_WORLD_SCALE } from './FullBodyGLBLoader';
+import { toLiteMaterial } from './liteMaterial';
 
 const BRAIN_GLB_URL = '/models/brain.glb';
 const DRACO_DECODER_PATH = '/draco/';
@@ -97,9 +98,11 @@ interface HighDetailBrainProps {
  */
 export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProps) {
   const gltf = useGLTF(BRAIN_GLB_URL, DRACO_DECODER_PATH);
+  const invalidate = useThree((s) => s.invalidate);
   const groupRef = useRef<THREE.Group>(null);
   const prevHoveredBxIdRef = useRef<number | null>(null);
 
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
   const appMode = useAnatoLabStore((s) => s.mode);
   const ospe = useAnatoLabStore((s) => s.ospe);
   const selectedId = useAnatoLabStore((s) => s.selectedId);
@@ -164,7 +167,7 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
 
       const origList = Array.isArray(obj.material) ? obj.material : [obj.material];
       const clonedList = origList.map((m) => {
-        const cloned = m.clone();
+        const cloned = liteMode ? toLiteMaterial(m) : m.clone();
         if (cloned instanceof THREE.MeshStandardMaterial) {
           // Medical wet-tissue PBR polish per neuroanatomical tissue class
           if (bxCat === 'arteries') {
@@ -235,16 +238,17 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
       brainScale,
       alignedPosition,
     };
-  }, [gltf.scene]);
+  }, [gltf.scene, liteMode]);
 
-  // Clean up cloned materials on unmount
+  // Clean up cloned materials on unmount and request frame on prepared change
   useEffect(() => {
+    invalidate();
     return () => {
       prepared.metaByUuid.forEach((meta) => {
         meta.clonedMaterials.forEach((m) => m.dispose());
       });
     };
-  }, [prepared]);
+  }, [prepared, invalidate]);
 
   // Fly camera to exact mesh bounding box when triggered from Top Search Bar (`brainFocusNonce`)
   useEffect(() => {
@@ -462,6 +466,7 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
         }
       }
     });
+    invalidate();
   }, [
     prepared,
     visible,
@@ -479,6 +484,7 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
     hiddenMeshKeys,
     selectedSystemMesh,
     selectedBrainNodeId,
+    invalidate,
   ]);
 
   // O(1) hover emissive update: mutates only the previously hovered and newly hovered mesh
@@ -521,8 +527,9 @@ export function HighDetailBrain({ visible = true, opacity }: HighDetailBrainProp
       applyHover(prevHoveredBxIdRef.current, false);
       applyHover(nextId, true);
       prevHoveredBxIdRef.current = nextId;
+      invalidate();
     }
-  }, [hoveredBrainNode, prepared, opacity]);
+  }, [hoveredBrainNode, prepared, opacity, invalidate]);
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     if (!visible || !(e.object instanceof THREE.Mesh) || !e.object.visible) return;

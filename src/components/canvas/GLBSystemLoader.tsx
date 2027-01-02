@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode, useEffect, useMemo, useRef } from 'react';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { ANATOMY_MAP } from '../../data/anatomyCatalog';
@@ -7,6 +7,7 @@ import { BODY_SYSTEM_MAP, type BodySystemId } from '../../data/systemsRegistry';
 import { formatMeshDisplayName, matchMeshToCatalog } from '../../data/meshMatcher';
 import { useAnatoLabStore, type LocalMeshNode } from '../../store/useAnatoLabStore';
 import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
+import { toLiteMaterial } from './liteMaterial';
 
 const DRACO_DECODER_PATH = '/draco/';
 
@@ -158,8 +159,10 @@ export function GLBSystemLoader({
   scale,
 }: GLBSystemLoaderProps) {
   const gltf = useGLTF(url, DRACO_DECODER_PATH);
+  const invalidate = useThree((s) => s.invalidate);
   const groupRef = useRef<THREE.Group>(null);
 
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
   const appMode = useAnatoLabStore((s) => s.mode);
   const ospe = useAnatoLabStore((s) => s.ospe);
   const selectedId = useAnatoLabStore((s) => s.selectedId);
@@ -201,7 +204,7 @@ export function GLBSystemLoader({
       const matchedStructureId = matchMeshToCatalog(rawName, systemId);
 
       const origList = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const clonedList = origList.map((m) => m.clone());
+      const clonedList = origList.map((m) => (liteMode ? toLiteMaterial(m) : m.clone()));
       obj.material = Array.isArray(obj.material) ? clonedList : clonedList[0];
 
       obj.userData.anatolabMeshUuid = obj.uuid;
@@ -250,7 +253,7 @@ export function GLBSystemLoader({
         anchorOffset[2] - center.z * normScale,
       ] as [number, number, number],
     };
-  }, [gltf.scene, systemId, targetSize, anchorOffset]);
+  }, [gltf.scene, systemId, targetSize, anchorOffset, liteMode]);
 
   // Register discovered sub-meshes & auto-fit camera when previewing a local .glb
   useEffect(() => {
@@ -261,6 +264,7 @@ export function GLBSystemLoader({
 
   // Cleanup cloned materials & clear Drei GLTF cache for blob URLs on unmount
   useEffect(() => {
+    invalidate();
     return () => {
       prepared.metaByUuid.forEach((meta) => {
         meta.clonedMaterials.forEach((mat) => mat.dispose());
@@ -269,7 +273,7 @@ export function GLBSystemLoader({
         useGLTF.clear(url);
       }
     };
-  }, [prepared, url]);
+  }, [prepared, url, invalidate]);
 
   // Sync per-mesh visibility, opacity, X-Ray, deep-structure fade, hover/select highlight, and clipping planes
   useEffect(() => {
@@ -367,6 +371,7 @@ export function GLBSystemLoader({
         mat.needsUpdate = true;
       }
     });
+    invalidate();
   }, [
     prepared,
     mode,
@@ -382,6 +387,7 @@ export function GLBSystemLoader({
     selectedMeshUuid,
     hoveredMeshUuid,
     localMeshes,
+    invalidate,
   ]);
 
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {

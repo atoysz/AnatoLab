@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://anatolab.medchamp-study.com/sitemap.xml

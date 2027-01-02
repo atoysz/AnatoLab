@@ -1,5 +1,5 @@
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import type { ThreeEvent } from '@react-three/fiber';
+import { useThree, type ThreeEvent } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import type { BodySystemId } from '../../data/systemsRegistry';
@@ -11,6 +11,7 @@ import {
 } from '../../store/useAnatoLabStore';
 import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES, isPointClipped } from './clippingPlane';
 import { GLBErrorBoundary } from './GLBSystemLoader';
+import { toLiteMaterial } from './liteMaterial';
 import {
   getCorticalBoneBumpTexture,
   getStriatedMuscleTextures,
@@ -304,9 +305,11 @@ interface FullBodyGLBModelProps {
 
 function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBodyGLBModelProps) {
   const gltf = useGLTF(glbPath, DRACO_DECODER_PATH);
+  const invalidate = useThree((s) => s.invalidate);
   const groupRef = useRef<THREE.Group>(null);
   const prevHoveredKeyRef = useRef<string | null>(null);
 
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
   const appMode = useAnatoLabStore((s) => s.mode);
   const ospe = useAnatoLabStore((s) => s.ospe);
   const selectedId = useAnatoLabStore((s) => s.selectedId);
@@ -379,7 +382,7 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
 
       const origList = Array.isArray(obj.material) ? obj.material : [obj.material];
       const clonedList = origList.map((m) => {
-        const cloned = m.clone();
+        const cloned = liteMode ? toLiteMaterial(m) : m.clone();
         applyAnatomicalTint(cloned, systemId, rawName);
         return cloned;
       });
@@ -452,12 +455,13 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
       position,
       scale,
     };
-  }, [gltf.scene, systemId]);
+  }, [gltf.scene, systemId, liteMode]);
 
   // Publish discovered bones/muscles/vessels to store for Top Search & AI Tutor
   useEffect(() => {
     registerSystemMeshes(systemId, prepared.discovered);
-  }, [systemId, prepared.discovered, registerSystemMeshes]);
+    invalidate();
+  }, [systemId, prepared.discovered, registerSystemMeshes, invalidate]);
 
   // Clean up cloned materials on unmount
   useEffect(() => {
@@ -629,6 +633,7 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
         }
       }
     });
+    invalidate();
   }, [
     prepared,
     visible,
@@ -643,6 +648,7 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
     selectedBrainNodeId,
     selectedSystemMesh,
     isolatedId,
+    invalidate,
   ]);
 
   // O(1) hover emissive update: touches only the previously hovered and newly hovered mesh
@@ -683,8 +689,9 @@ function FullBodyGLBModel({ systemId, glbPath, visible = true, opacity }: FullBo
       applyHover(prevHoveredKeyRef.current, false);
       applyHover(nextKey, true);
       prevHoveredKeyRef.current = nextKey;
+      invalidate();
     }
-  }, [hoveredSystemMesh, systemId, prepared, opacity]);
+  }, [hoveredSystemMesh, systemId, prepared, opacity, invalidate]);
 
   const handlePointerOver = (e: ThreeEvent<PointerEvent>) => {
     if (!visible || !(e.object instanceof THREE.Mesh) || !e.object.visible) return;

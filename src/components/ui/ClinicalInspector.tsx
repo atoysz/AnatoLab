@@ -97,7 +97,7 @@ export function ClinicalInspector() {
         <button
           type="button"
           onClick={() => setRightPanelTab('inspector')}
-          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-2 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
+          className="anatolab-glass pointer-events-auto relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-2 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
           aria-label="Open Clinical Inspector"
         >
           <BookOpen className="h-3.5 w-3.5 text-[#4F86E8] sm:h-4 sm:w-4" />
@@ -117,7 +117,7 @@ export function ClinicalInspector() {
         <button
           type="button"
           onClick={() => setRightPanelTab('tour')}
-          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-1.5 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
+          className="anatolab-glass pointer-events-auto relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-slate-700 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:gap-1.5 sm:px-3 sm:py-2.5 sm:text-xs dark:text-slate-100"
           aria-label="Open Guided 3D Tours"
         >
           <Route className="h-3.5 w-3.5 text-[#4F86E8] sm:h-4 sm:w-4" />
@@ -128,7 +128,7 @@ export function ClinicalInspector() {
         <button
           type="button"
           onClick={() => setRightPanelTab('tutor')}
-          className="anatolab-glass pointer-events-auto inline-flex items-center gap-1 rounded-xl border-[#4F86E8]/35 px-2.5 py-2 text-[11px] font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8] hover:text-white sm:gap-1.5 sm:px-3 sm:py-2.5 sm:text-xs dark:text-blue-200 dark:hover:bg-[#4F86E8] dark:hover:text-white"
+          className="anatolab-glass pointer-events-auto relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] inline-flex items-center gap-1 rounded-xl border-[#4F86E8]/35 px-2.5 py-2 text-[11px] font-semibold text-[#3B73D9] transition hover:bg-[#4F86E8] hover:text-white sm:gap-1.5 sm:px-3 sm:py-2.5 sm:text-xs dark:text-blue-200 dark:hover:bg-[#4F86E8] dark:hover:text-white"
           aria-label="Open AI Anatomy Tutor"
         >
           <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" />

@@ -418,11 +418,29 @@ export function SystemLayerDock() {
             <button
               type="button"
               onClick={() => setCreditsModalOpen(true)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-[11px] font-semibold text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/70 dark:text-slate-300"
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-[11px] font-semibold text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/70 dark:text-slate-300"
             >
               <Info className="h-3.5 w-3.5 text-[#4F86E8]" />
               <span>3D Credits &amp; Attribution (CC BY-SA 4.0)</span>
             </button>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              <a
+                href="https://medchamp-study.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-[11px] font-semibold text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/70 dark:text-slate-300"
+              >
+                MedChamp
+              </a>
+              <a
+                href="https://medchamp-study.com/rxvault"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-h-[44px] items-center justify-center rounded-xl border border-slate-200/80 bg-white/70 px-3 py-2 text-[11px] font-semibold text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0D1C35]/70 dark:text-slate-300"
+              >
+                RxVault
+              </a>
+            </div>
           </div>
         </div>
       </div>

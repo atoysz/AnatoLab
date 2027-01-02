@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { ACTIVE_CLIP_PLANES, EMPTY_CLIP_PLANES } from './clippingPlane';
@@ -580,6 +581,8 @@ function createFresnelSilhouetteMaterial(): THREE.MeshStandardMaterial {
  * dissection opacity and real-time MRI/CT clipping without intercepting clicks.
  */
 export function BodyMannequin() {
+  const invalidate = useThree((s) => s.invalidate);
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
   const showMannequin = useAnatoLabStore((s) => s.showMannequin);
   const mannequinOpacity = useAnatoLabStore((s) => s.mannequinOpacity);
   const isolatedId = useAnatoLabStore((s) => s.isolatedId);
@@ -604,7 +607,20 @@ export function BodyMannequin() {
     []
   );
 
-  const material = useMemo(() => createFresnelSilhouetteMaterial(), []);
+  const material = useMemo(() => {
+    if (liteMode) {
+      return new THREE.MeshLambertMaterial({
+        color: '#8BA4CC',
+        emissive: '#1E3A6D',
+        emissiveIntensity: 0.16,
+        transparent: true,
+        opacity: 0.14,
+        depthWrite: false,
+        side: THREE.FrontSide,
+      });
+    }
+    return createFresnelSilhouetteMaterial();
+  }, [liteMode]);
 
   useEffect(() => {
     return () => {
@@ -643,7 +659,8 @@ export function BodyMannequin() {
     if (shaderKeyChanged) {
       material.needsUpdate = true;
     }
-  }, [material, mannequinOpacity, isolatedId, fadeOthersMode, xrayMode, isSlicing, theme]);
+    invalidate();
+  }, [material, mannequinOpacity, isolatedId, fadeOthersMode, xrayMode, isSlicing, theme, invalidate]);
 
   if (!isVisible) return null;
 

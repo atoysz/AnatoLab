@@ -5,10 +5,12 @@ import {
   ClipboardCheck,
   Compass,
   Moon,
+  Pill,
   Search,
   Sun,
   Upload,
   X,
+  Zap,
 } from 'lucide-react';
 import { ANATOMY_CATALOG } from '../../data/anatomyCatalog';
 import { formatSideLabel, NEURO_SUBLAYERS, RAW_CAT_TO_SUBLAYER } from '../../data/brainManifest';
@@ -51,6 +53,8 @@ export function TopBar() {
   const setMode = useAnatoLabStore((s) => s.setMode);
   const theme = useAnatoLabStore((s) => s.theme);
   const toggleTheme = useAnatoLabStore((s) => s.toggleTheme);
+  const liteMode = useAnatoLabStore((s) => s.liteMode);
+  const toggleLiteMode = useAnatoLabStore((s) => s.toggleLiteMode);
   const selectStructure = useAnatoLabStore((s) => s.selectStructure);
   const selectBrainNode = useAnatoLabStore((s) => s.selectBrainNode);
   const selectSystemMesh = useAnatoLabStore((s) => s.selectSystemMesh);
@@ -256,12 +260,24 @@ export function TopBar() {
             href="https://medchamp-study.com"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#4F86E8] sm:h-auto sm:px-2 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-[#7EB0FF]"
-            title="Return to MedChamp V2"
-            aria-label="Return to MedChamp V2"
+            className="relative inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-1.5 py-1 text-xs font-medium text-slate-500 transition before:absolute before:-inset-2 before:content-[''] hover:bg-slate-100 hover:text-[#4F86E8] sm:h-auto sm:px-2 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-[#7EB0FF]"
+            title="Return to MedChamp"
+            aria-label="Return to MedChamp"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">MedChamp</span>
+          </a>
+
+          <a
+            href="https://medchamp-study.com/rxvault"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-[#4F86E8] lg:inline-flex dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-[#7EB0FF]"
+            title="Open RxVault pharmacology (MedChamp)"
+            aria-label="Open RxVault pharmacology on MedChamp"
+          >
+            <Pill className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>RxVault</span>
           </a>
         </div>
 
@@ -289,7 +305,7 @@ export function TopBar() {
                   setSearchFocused(false);
                 }
               }}
-              placeholder="Search humerus, heart, liver, brain..."
+              placeholder="Search structures..."
               aria-label="Search anatomical structures"
               className="w-full rounded-xl border border-slate-200/80 bg-slate-50/80 py-1.5 pr-8 pl-9 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:border-[#4F86E8] focus:bg-white focus:outline-none sm:text-sm dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-[#4F86E8] dark:focus:bg-[#0E1D36]"
             />
@@ -369,7 +385,7 @@ export function TopBar() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200/80 bg-white/80 px-2 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/45 hover:text-[#4F86E8] sm:h-9 sm:px-2.5 dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-200 dark:hover:border-[#4F86E8]/50 dark:hover:text-blue-300"
+            className="relative inline-flex h-8 shrink-0 items-center gap-1.5 before:absolute before:-inset-1.5 before:content-[''] whitespace-nowrap rounded-xl border border-slate-200/80 bg-white/80 px-2 text-xs font-semibold text-slate-700 transition hover:border-[#4F86E8]/45 hover:text-[#4F86E8] sm:h-9 sm:px-2.5 dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-200 dark:hover:border-[#4F86E8]/50 dark:hover:text-blue-300"
             title="Preview any local Z-Anatomy, BodyParts3D, NIH 3D, or Mint .glb/.gltf model (or drag & drop)"
             aria-label="Load local .glb or .gltf model"
           >
@@ -398,7 +414,7 @@ export function TopBar() {
               role="tab"
               aria-selected={mode === 'explore'}
               onClick={() => setMode('explore')}
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 py-1 text-[11px] font-semibold transition sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
+              className={`relative inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 py-1 text-[11px] font-semibold transition before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 mode === 'explore'
                   ? 'bg-white text-[#3B73D9] shadow-xs dark:bg-[#3B73D9] dark:text-white'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -412,7 +428,7 @@ export function TopBar() {
               role="tab"
               aria-selected={mode === 'ospe'}
               onClick={() => setMode('ospe')}
-              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 py-1 text-[11px] font-semibold transition sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
+              className={`relative inline-flex items-center gap-1 whitespace-nowrap rounded-[10px] px-2 py-1 text-[11px] font-semibold transition before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] sm:gap-1.5 sm:px-2.5 sm:py-1.5 sm:text-xs ${
                 mode === 'ospe'
                   ? 'bg-white text-[#3B73D9] shadow-xs dark:bg-[#3B73D9] dark:text-white'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -426,10 +442,35 @@ export function TopBar() {
 
           <button
             type="button"
+            onClick={toggleLiteMode}
+            aria-pressed={liteMode}
+            aria-label={liteMode ? 'Disable Lite Mode' : 'Enable Lite Mode'}
+            title={
+              liteMode
+                ? 'Lite Mode ON — capped pixel ratio, no shadows/antialias, lightweight materials for smooth tablet performance'
+                : 'Enable Lite Mode for low-spec / budget tablets and battery savings'
+            }
+            className={`relative inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border px-2 text-xs font-semibold transition before:absolute before:-inset-1.5 before:content-[''] sm:h-9 sm:gap-1.5 sm:px-2.5 ${
+              liteMode
+                ? 'border-amber-400/70 bg-amber-500/15 text-amber-700 shadow-xs hover:bg-amber-500/22 dark:border-amber-400/50 dark:bg-amber-400/18 dark:text-amber-200 dark:hover:bg-amber-400/25'
+                : 'border-slate-200/80 bg-white/80 text-slate-600 hover:border-[#4F86E8]/45 hover:text-[#4F86E8] dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-blue-300'
+            }`}
+          >
+            <Zap
+              className={`h-3.5 w-3.5 ${
+                liteMode ? 'fill-amber-500 text-amber-600 dark:fill-amber-300 dark:text-amber-300' : ''
+              }`}
+            />
+            <span className="hidden lg:inline">Lite Mode</span>
+            <span className="hidden sm:inline lg:hidden">Lite</span>
+          </button>
+
+          <button
+            type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Switch to Pastel Light' : 'Switch to Midnight Dark'}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:h-9 sm:w-9 dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
+            className="relative flex h-8 w-8 shrink-0 items-center justify-center before:absolute before:-inset-1.5 before:content-[''] rounded-xl border border-slate-200/80 bg-white/80 text-slate-600 transition hover:border-[#4F86E8]/40 hover:text-[#4F86E8] sm:h-9 sm:w-9 dark:border-blue-300/15 dark:bg-[#0B172B]/80 dark:text-slate-300 dark:hover:border-[#4F86E8]/50 dark:hover:text-amber-300"
           >
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>

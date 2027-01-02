@@ -444,7 +444,7 @@ export function OspeSpotter() {
                           : showWrong
                             ? 'border-red-500 bg-red-500/12 text-slate-900 dark:bg-red-500/20 dark:text-white'
                             : feedback
-                              ? 'border-slate-200/70 bg-white/50 opacity-60 dark:border-blue-300/10 dark:bg-[#0B172B]/50'
+                              ? 'border-slate-200/70 bg-white/50 text-slate-700 opacity-70 dark:border-blue-300/10 dark:bg-[#0B172B]/50 dark:text-slate-200'
                               : 'border-slate-200/90 bg-white/85 text-slate-800 hover:border-[#4F86E8] hover:bg-[#4F86E8]/[0.06] dark:border-blue-300/15 dark:bg-[#0D1D37]/85 dark:text-slate-100 dark:hover:border-[#4F86E8]'
                       }`}
                     >
@@ -459,7 +459,7 @@ export function OspeSpotter() {
                       >
                         {letter}
                       </span>
-                      <span className="leading-relaxed font-medium">{opt.label}</span>
+                      <span className="leading-relaxed font-medium text-inherit">{opt.label}</span>
                     </button>
                   );
                 })}

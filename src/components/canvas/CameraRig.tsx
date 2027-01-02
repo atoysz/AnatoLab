@@ -5,9 +5,15 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 
+// Preserve camera pose across Lite Mode Canvas remounts
+let savedCameraPose: {
+  position: [number, number, number];
+  target: [number, number, number];
+} | null = null;
+
 export function CameraRig() {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
-  const { camera } = useThree();
+  const { camera, invalidate } = useThree();
 
   const cameraGoal = useAnatoLabStore((s) => s.cameraGoal);
   const clearCameraGoal = useAnatoLabStore((s) => s.clearCameraGoal);
@@ -17,6 +23,18 @@ export function CameraRig() {
   const goalPosRef = useRef(new THREE.Vector3());
   const goalTargetRef = useRef(new THREE.Vector3());
 
+  // Restore saved pose on mount (e.g., after toggling Lite Mode) when no cameraGoal is active
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    if (savedCameraPose && !useAnatoLabStore.getState().cameraGoal) {
+      camera.position.set(...savedCameraPose.position);
+      controls.target.set(...savedCameraPose.target);
+      controls.update();
+      invalidate();
+    }
+  }, [camera, invalidate]);
+
   useEffect(() => {
     if (!cameraGoal) {
       isAnimatingRef.current = false;
@@ -25,28 +43,39 @@ export function CameraRig() {
     goalPosRef.current.set(...cameraGoal.position);
     goalTargetRef.current.set(...cameraGoal.target);
     isAnimatingRef.current = true;
-  }, [cameraGoal]);
+    invalidate();
+  }, [cameraGoal, invalidate]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
-    if (!controls) return;
+    if (!controls || !isAnimatingRef.current) return;
 
-    if (isAnimatingRef.current) {
-      const alpha = 1 - Math.exp(-Math.min(delta, 0.1) * 6.5);
-      camera.position.lerp(goalPosRef.current, alpha);
-      controls.target.lerp(goalTargetRef.current, alpha);
+    const clampedDelta = Math.min(delta, 0.05);
+    const alpha = 1 - Math.exp(-clampedDelta * 6.5);
+    camera.position.lerp(goalPosRef.current, alpha);
+    controls.target.lerp(goalTargetRef.current, alpha);
 
-      const posDist = camera.position.distanceTo(goalPosRef.current);
-      const tgtDist = controls.target.distanceTo(goalTargetRef.current);
+    const posDist = camera.position.distanceTo(goalPosRef.current);
+    const tgtDist = controls.target.distanceTo(goalTargetRef.current);
 
-      if (posDist < 0.004 && tgtDist < 0.004) {
-        camera.position.copy(goalPosRef.current);
-        controls.target.copy(goalTargetRef.current);
-        isAnimatingRef.current = false;
-      }
+    if (posDist < 0.004 && tgtDist < 0.004) {
+      camera.position.copy(goalPosRef.current);
+      controls.target.copy(goalTargetRef.current);
+      isAnimatingRef.current = false;
+      controls.update();
+      savedCameraPose = {
+        position: [camera.position.x, camera.position.y, camera.position.z],
+        target: [controls.target.x, controls.target.y, controls.target.z],
+      };
+      return;
     }
 
     controls.update();
+    savedCameraPose = {
+      position: [camera.position.x, camera.position.y, camera.position.z],
+      target: [controls.target.x, controls.target.y, controls.target.z],
+    };
+    invalidate();
   });
 
   const handleControlStart = () => {
@@ -54,6 +83,17 @@ export function CameraRig() {
       isAnimatingRef.current = false;
       clearCameraGoal();
     }
+  };
+
+  const handleControlChange = () => {
+    const controls = controlsRef.current;
+    if (controls) {
+      savedCameraPose = {
+        position: [camera.position.x, camera.position.y, camera.position.z],
+        target: [controls.target.x, controls.target.y, controls.target.z],
+      };
+    }
+    invalidate();
   };
 
   return (
@@ -75,6 +115,7 @@ export function CameraRig() {
       }}
       target={[0, 0.04, 0]}
       onStart={handleControlStart}
+      onChange={handleControlChange}
     />
   );
 }

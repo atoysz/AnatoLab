@@ -57,6 +57,7 @@ export function CustomPins3D() {
                     flyCameraTo([x + 0.16, y + 0.08, z + 0.24], [x, y, z]);
                   }
                 }}
+                aria-label={`Custom pin ${pin.number}: ${pin.label}`}
                 title={`${pin.label}${pin.note ? ` — ${pin.note}` : ''}`}
                 className={`flex h-6 min-w-6 items-center justify-center rounded-full border-2 px-1.5 font-mono text-[10px] font-bold shadow-lg transition ${
                   isOpen

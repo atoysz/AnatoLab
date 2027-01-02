@@ -20,6 +20,7 @@ import {
   type NeuroSubLayerId,
 } from '../data/brainManifest';
 import type { SlicerMode } from '../components/canvas/clippingPlane';
+import { getInitialLiteMode, persistLiteMode } from '../utils/devicePerformance';
 
 export type AppMode = 'explore' | 'ospe';
 export type ThemeMode = 'light' | 'dark';
@@ -135,6 +136,10 @@ interface AnatoLabState {
   cameraGoal: CameraGoal | null;
   mode: AppMode;
   theme: ThemeMode;
+  liteMode: boolean;
+  loadedFromOfflineCache: boolean;
+  offlineCacheHitCount: number;
+  offlineCacheBadgeDismissed: boolean;
   leftDockOpen: boolean;
   rightInspectorOpen: boolean;
   rightPanelTab: RightPanelTab;
@@ -206,6 +211,10 @@ interface AnatoLabState {
   applyDeepLink: (params: { structureId?: string | null; systemParam?: string | null }) => void;
   setMode: (mode: AppMode) => void;
   toggleTheme: () => void;
+  toggleLiteMode: () => void;
+  setLiteMode: (enabled: boolean) => void;
+  markOfflineCacheHit: () => void;
+  dismissOfflineCacheBadge: () => void;
   setLeftDockOpen: (open: boolean) => void;
   setRightInspectorOpen: (open: boolean) => void;
   setRightPanelTab: (tab: RightPanelTab) => void;
@@ -377,6 +386,10 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
   cameraGoal: null,
   mode: 'explore',
   theme: getInitialTheme(),
+  liteMode: getInitialLiteMode(),
+  loadedFromOfflineCache: false,
+  offlineCacheHitCount: 0,
+  offlineCacheBadgeDismissed: false,
   leftDockOpen: isDesktopViewport(),
   rightInspectorOpen: false,
   rightPanelTab: 'inspector',
@@ -796,6 +809,25 @@ export const useAnatoLabStore = create<AnatoLabState>((set, get) => ({
     }
     set({ theme: next });
   },
+
+  toggleLiteMode: () => {
+    const next = !get().liteMode;
+    persistLiteMode(next);
+    set({ liteMode: next });
+  },
+
+  setLiteMode: (enabled) => {
+    persistLiteMode(enabled);
+    set({ liteMode: enabled });
+  },
+
+  markOfflineCacheHit: () =>
+    set((state) => ({
+      loadedFromOfflineCache: true,
+      offlineCacheHitCount: state.offlineCacheHitCount + 1,
+    })),
+
+  dismissOfflineCacheBadge: () => set({ offlineCacheBadgeDismissed: true }),
 
   setLeftDockOpen: (open) =>
     set((state) => ({

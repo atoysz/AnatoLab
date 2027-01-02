@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { scheduleSceneInvalidate } from '../sceneInvalidate';
 
 /**
  * Deterministic pseudo-random helper for repeatable organic textures.
@@ -40,7 +41,9 @@ export function getAiOrganTexture(
     sharedTextureLoader = new THREE.TextureLoader();
   }
 
-  const tex = sharedTextureLoader.load(AI_TEXTURE_PATHS[kind]);
+  const tex = sharedTextureLoader.load(AI_TEXTURE_PATHS[kind], () => {
+    scheduleSceneInvalidate();
+  });
   tex.wrapS = THREE.MirroredRepeatWrapping;
   tex.wrapT = THREE.MirroredRepeatWrapping;
   tex.repeat.set(repeatX, repeatY);

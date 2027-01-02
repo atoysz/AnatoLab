@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { syncAnatomyClipPlane } from './clippingPlane';
@@ -9,6 +10,7 @@ import { syncAnatomyClipPlane } from './clippingPlane';
  * (prominent while dragging the slider, ultra-subtle perimeter when settled).
  */
 export function ClippingPlaneVisual() {
+  const invalidate = useThree((s) => s.invalidate);
   const slicerMode = useAnatoLabStore((s) => s.slicerMode);
   const slicerPosition = useAnatoLabStore((s) => s.slicerPosition);
   const slicerFlipped = useAnatoLabStore((s) => s.slicerFlipped);
@@ -21,12 +23,17 @@ export function ClippingPlaneVisual() {
     [slicerMode, slicerPosition, slicerFlipped, isLocalModel]
   );
 
+  useEffect(() => {
+    invalidate();
+  }, [slicerMode, slicerPosition, slicerFlipped, slicerDragging, isLocalModel, theme, invalidate]);
+
   // Ensure plane resets cleanly on unmount
   useEffect(() => {
     return () => {
       syncAnatomyClipPlane('off', 0, false, false);
+      invalidate();
     };
-  }, []);
+  }, [invalidate]);
 
   const borderGeo = useMemo(() => {
     const plane = new THREE.PlaneGeometry(1, 1);

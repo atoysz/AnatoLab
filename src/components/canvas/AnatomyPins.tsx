@@ -4,6 +4,7 @@ import { BODY_SYSTEM_MAP } from '../../data/systemsRegistry';
 import { useAnatoLabStore } from '../../store/useAnatoLabStore';
 import { isPointClipped } from './clippingPlane';
 import { PIN_PROJECTION_REGISTRY } from './pinProjection';
+import { scheduleSceneInvalidate } from './sceneInvalidate';
 
 interface ProjectedPinItemProps {
   pinKey: string;
@@ -30,6 +31,7 @@ export function ProjectedPinItem({
       position,
       clampXMargin,
     });
+    scheduleSceneInvalidate();
     return () => {
       PIN_PROJECTION_REGISTRY.delete(pinKey);
     };

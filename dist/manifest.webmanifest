@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "AnatoLab 3D — Full-Body 3D Anatomy Lab",
+  "short_name": "AnatoLab",
+  "description": "Interactive full-body 3D anatomy atlas, virtual dissection lab, AI anatomy tutor and OSPE Spotter for MBBS students.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#091323",
+  "theme_color": "#4F86E8",
+  "categories": ["education", "medical"],
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
